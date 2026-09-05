@@ -16,103 +16,112 @@ related:
 
 # Team-Library Registry
 
-> Governed by [[figma-bridge/docs/principles|the principles]] (**T6/T7** honest capability, **T10**
-> bounded reads). Layers on the [[figma-bridge/docs/specs/component-index|Component Index]] engine and
-> reuses its record shape, cache, and `search_components` tool. The user-facing **register flow** is
-> orchestrated by a Claude Code plugin skill; this spec defines the underlying design.
+> This spec obeys [[figma-bridge/docs/principles|the principles]], **T6/T7** for honest capability
+> and **T10** for bounded reads. It layers on the
+> [[figma-bridge/docs/specs/component-index|Component Index]] engine. It reuses that engine's
+> record shape, cache, and `search_components` tool. A skill of the Claude Code plugin drives the
+> user-facing **register flow**. This spec defines the design under that flow.
 
 ## Overview
 
-A file can use components from **published team libraries**. Figma's Plugin API cannot enumerate a
-team library's components from a consuming file (`teamLibrary` exposes variables only), and a remote
-instance carries no library identity — so the set of a file's libraries is maintained by this system.
-A registered library's catalog is indexed by the same engine as local components, so its components are
-searchable and usable alongside them.
+A file can use components from **published team libraries**. The Figma Plugin API cannot enumerate a
+team library's components from a consuming file. `teamLibrary` exposes variables only. A remote
+instance carries no library identity. This system therefore maintains the set of a file's
+libraries. The same engine indexes a registered library's catalog and the local components. That
+library's components are therefore searchable and usable alongside the local ones.
 
 ## Scope
 
-**Covers:** registering / listing / removing **published team libraries** per file, file-scoped search
-over enabled libraries, placing components by key, and a consumer map.
+**Covers:** registering, listing and removing published team libraries per file. It also covers
+file-scoped search over the enabled libraries, placing a component by key, and a consumer map.
 
 **Does not cover:**
-- **Community libraries.** A community component is unusable by key until it is **published** as a team
-  library. Adopting a community kit means the user duplicates and publishes it first; it is then a team
-  library and this design applies.
-- **REST full-catalog fetch** (would require an explicit credential — the catalog is read by opening the
-  library's home file instead).
+- **Community libraries.** A community component is unusable by key until someone publishes it as
+  a team library. To adopt a community kit, the user duplicates it and publishes it first. The kit
+  is then a team library, and this design applies.
+- **REST full-catalog fetch.** It would require an explicit credential. The catalog is read by
+  opening the library's home file instead.
 
 ## Taxonomy addition
 
-Beyond the local components and instances of [[figma-bridge/docs/specs/component-index|the index]], a
-**team-library component** is a remote component from a published team library. It is detected in a
-consuming file only via **instances**: an instance whose resolved main is remote reveals a used team
-library component (its published `key`), but no library identity.
+Beyond the local components and instances of [[figma-bridge/docs/specs/component-index|the index]],
+a **team-library component** is a remote component from a published team library. An instance is
+the only evidence of it in a consuming file. An instance whose resolved main is remote reveals a
+used team-library component and its published `key`. That instance reveals no library identity.
 
 ## Registering a library
 
-A library is indexed by opening its **published home file** — which opens with file **access** alone
-(no paid plan; e.g. *right-click an instance → Go to main component*, or from the file browser) — and
-scanning it, keeping only **published** components (`getPublishStatusAsync`). If no component is
-publishable, registration is refused with guidance to publish the file as a team library first.
+To index a library, the user opens its **published home file**. The agent then scans that file and
+keeps only published components (`getPublishStatusAsync`). The home file opens with file access
+alone, and no paid plan. For example, *right-click an instance → Go to main component*, or open the
+file from the file browser. If no component is publishable, `register_library` refuses the
+registration. The refusal carries guidance to publish the file as a team library first.
 
-- A registered library is identified by its **`fileKey`** + name + the set of its published component
-  keys (globally unique — used for consumption matching).
-- Registration **indexes the catalog once** (server-side, shared) and **enables** it for the current
-  file. Enabling an already-indexed library in another file requires no re-harvest.
+- Three things identify a registered library: its `fileKey`, its name, and the set of its
+  published component keys. A published component key is globally unique, and consumption matching
+  uses it.
+- Registration indexes the catalog once, server-side and shared. Registration also enables the
+  library for the current file. To enable an already-indexed library in another file, the system
+  needs no re-harvest.
 
 ## Storage
 
-- A file's **enabled libraries** → `figma.root.setPluginData` — file-scoped, rides with the file,
-  survives sessions.
-- **Harvested library indexes** → server-side, keyed by `fileKey`, reused across files.
+- A file's **enabled libraries** go to `figma.root.setPluginData`. That store is file-scoped. It
+  rides with the file, and it survives sessions.
+- **Harvested library indexes** stay server-side. The server keys them by `fileKey` and reuses them
+  across files.
 
 ## Search scope
 
-`search_components` for a file returns that file's local components **plus the libraries enabled for
-that file** — never the global set — so libraries of different styles are never pickable together. Index
-entries from a library carry `source: 'team-library'`.
+`search_components` for a file returns that file's local components. It also returns the components
+of the libraries enabled for that file. It never returns the global set. Libraries of different
+styles are therefore never pickable together. An index entry from a library carries
+`source: 'team-library'`.
 
 ## Using a component
 
-A component is placed via `importComponentByKeyAsync(key)`; a `COMPONENT_SET` via
-`importComponentSetByKeyAsync`. Import requires only that the component is **published** and the user
-has **access** — not that the library is enabled in the target file — and runs in a file **other than**
-the library's home file. A "no published component with that key" result means the component is not
-published.
+`importComponentByKeyAsync(key)` places a component. `importComponentSetByKeyAsync` places a
+`COMPONENT_SET`. Import requires only two things: the component is published, and the user has
+access. Import does not require the library to be enabled in the target file. Import runs in a
+file other than the library's home file. A "no published component with that key" result means
+the component is not published.
 
 ## Consumer map
 
-Scanning a file's `INSTANCE` nodes resolves the **used published keys** (with counts); matching them
-against the file's enabled libraries yields both directions — `{ library → consuming files }` and
-`{ file → libraries }`. A used key matching no registered library surfaces a prompt to register it.
-Unresolvable or soft-deleted mains go to an explicit **unresolved** set rather than being dropped.
+A scan of a file's `INSTANCE` nodes resolves the **used published keys** and their counts. The
+system matches those keys against the file's enabled libraries. The result holds both directions:
+`{ library → consuming files }` and `{ file → libraries }`. A used key that matches no registered
+library prompts the user to register it. An unresolvable main goes to an explicit **unresolved**
+set. A soft-deleted main goes there too. The system drops neither one.
 
 ## Register flow (user side)
 
-The user reasons in one question — *"which libraries can I use in this file?"* — with two levels:
-**registered** (indexed, cached globally) and **enabled for this file** (turned on, stored in the file).
-Operations:
+The user reasons in one question: *"which libraries can I use in this file?"* The answer has two
+levels. A **registered** library is indexed and cached globally. A library **enabled for this file**
+is on for that file, and the file stores that state. Operations:
 
-- **list** — libraries enabled here, available to enable (indexed elsewhere), and used-but-unregistered.
-- **register** — the user opens the library's home file; the agent harvests its published components and
-  indexes them, then enables the library for the working file.
-- **enable** — turn an already-indexed library on for this file (no re-open, no re-harvest).
-- **use** — `search_components` → place by key.
-- **remove / refresh** — disable a library for this file, or re-open its home file to re-harvest.
+- **list.** The libraries enabled here, the libraries available to enable, and the libraries used
+  but not registered. A library available to enable is already indexed elsewhere.
+- **register.** The user opens the library's home file. The agent harvests its published components
+  and indexes them. The agent then enables the library for the working file.
+- **enable.** Enable an already-indexed library for this file. This needs no re-open and no
+  re-harvest.
+- **use.** `search_components`, then place by key.
+- **remove / refresh.** Disable a library for this file. Or re-open its home file to re-harvest.
 
-The agent orients itself by `figma.root.name` (to confirm which file it is indexing) and turns the
-consumer map into a nudge: a file that already uses an unregistered library prompts registration. The
-sequencing of these prompts and the guidance to open/publish files is owned by the **plugin skill**;
-the tools below are its primitives.
+The agent orients itself by `figma.root.name`, to check which file it is indexing. The agent also
+turns the consumer map into a nudge. A file that already uses an unregistered library prompts
+registration. The **Claude Code plugin's skill** owns the sequencing of these prompts and the
+guidance to open or publish a file. The tools below are its primitives.
 
 ## Tool surface
 
-All tools take `fileKey` and obey `overview.md`'s `{error, code}` envelope. `register_library` /
-`unregister_library` / `list_libraries` are **first-party** tools (no `figma.*` library-enumeration
-exists); like `record_feedback` they are classified as non-facade in `tool-surface.md`, outside the
-`figma.*` tool-count invariant. All error codes below are declared in
-[[figma-bridge/docs/specs/overview|overview.md]]'s single authoritative `ErrorCode` enum (including
-`LIBRARY_UNPUBLISHED` and `WRONG_FILE`).
+All tools take `fileKey` and obey `overview.md`'s `{error, code}` envelope. `register_library`,
+`unregister_library` and `list_libraries` are **first-party** tools. No `figma.*`
+library-enumeration exists. `tool-surface.md` classifies them as non-facade, like `record_feedback`.
+They stay outside the `figma.*` tool-count invariant.
+[[figma-bridge/docs/specs/overview|overview.md]] declares every error code below in its single
+authoritative `ErrorCode` enum. That enum includes `LIBRARY_UNPUBLISHED` and `WRONG_FILE`.
 
 | Tool | Contract | Error codes |
 |---|---|---|
@@ -120,19 +129,19 @@ exists); like `record_feedback` they are classified as non-facade in `tool-surfa
 | `unregister_library` | `{fileKey, libraryFileKey}` → disable / remove | `INVALID_PARAM`, `NODE_NOT_FOUND` |
 | `list_libraries` | `{fileKey}` → `{ enabled[], available[], usedButUnregistered[] }` with per-library status | `INVALID_PARAM` |
 
-`search_components` (defined in [[figma-bridge/docs/specs/component-index|Component Index]]) gains the
-`source: 'team-library'` results and the enabled-library scope described above.
+`search_components` gains the `source: 'team-library'` results and the enabled-library scope
+described above. [[figma-bridge/docs/specs/component-index|Component Index]] defines that tool.
 
 ## Design constraints
 
 Figma Plugin API facts that shape this design:
 
-- **No API enumerates a team library's components** from a consuming file (`teamLibrary` is
-  variables-only) — a library's catalog is read by opening its home file.
-- **Only published components import by key across files** — the registry is team-libraries-only and the
-  harvest filters by publish status.
-- **Import requires published + access, not the library enabled in the target file.**
-- **A team library's home file opens with file access alone** (no paid plan); publishing a library
-  requires a paid plan.
-- **No REST credential is reachable from the `figma` object** — a REST path would require an explicit
-  token, so the plugin-side (open-the-home-file) route is the design.
+- No API enumerates a team library's components from a consuming file. `teamLibrary` is
+  variables-only. A library's catalog is read by opening its home file.
+- Only published components import by key across files. The registry is team-libraries-only,
+  and the harvest filters by publish status.
+- Import requires published + access, not the library enabled in the target file.
+- A team library's home file opens with file access alone, and no paid plan. To publish a
+  library, the user needs a paid plan.
+- No REST credential is reachable from the `figma` object. A REST path would require an
+  explicit token. The design therefore uses the Figma plugin route that opens the home file.

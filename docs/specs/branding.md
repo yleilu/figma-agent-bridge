@@ -15,28 +15,28 @@ related:
 
 # Branding — Mark, Assets & Naming
 
-> Governed by [[figma-bridge/docs/principles|the principles]]. The source of truth for the
-> brand mark, the asset set derived from it, and what the project is called on each surface.
-> (T1's "one canonical name" governs the agent-facing tool surface, not product names — the
-> two never overlap.)
+> This spec obeys [[figma-bridge/docs/principles|the principles]]. It is the source of truth for
+> the brand mark and for the asset set that comes from the mark. It is also the source of truth
+> for the name the project carries on each surface. T1's "one canonical name" governs the
+> agent-facing tool surface. It does not govern a product name. The two never overlap.
 
 ## 1. The mark
 
-A **bridge** — one closed path — in terracotta `#D97757`.
+The mark is a **bridge**. It is one closed path in terracotta `#D97757`.
 
-- **Transparent is the default.** The mark carries no background, so it composes onto light
-  and dark alike.
-- **A solid background is a variant, for square tiles only.** A host that crops an app icon
-  to a rounded container would dissolve a transparent mark into whatever sits behind it.
+- Transparent is the default. The mark carries no background. It therefore composes onto a
+  light surface and a dark surface alike.
+- A solid background is a variant, for square tiles only. A host that crops an app icon to a
+  rounded container would dissolve a transparent mark into the content behind it.
 
-*Why:* the mark is seen on dark surfaces as often as light ones, so transparent is the safe
-default; making the tile an explicit opt-in means a white box never appears by accident.
+*Why:* the mark is seen on a dark surface as often as on a light one. Transparent is therefore the
+safe default. The tile is an explicit opt-in, so a white box never appears by accident.
 
 ## 2. Assets
 
-`@figma-agent-bridge/branding` holds the mark. One source file is the input; everything else
-is generated from it (`bun run generate`) and committed, so nothing needs a build step to use
-the mark.
+`@figma-agent-bridge/branding` holds the mark. One source file is the input. `bun run generate`
+builds every other asset from that source file. Every built asset is committed, so nothing needs
+a build step to use the mark.
 
 | Asset | What it is |
 | --- | --- |
@@ -48,34 +48,33 @@ the mark.
 | `src/logo.generated.ts` | The SVG strings, path geometry, and viewBox, for code that renders the mark inline. |
 | `src/index.ts` | `BRAND` tokens (name, colour, background), sizes, and data-URI helpers. |
 
-The generator **fails rather than emitting output** if it cannot strip the background or
-extract the geometry — a "transparent" asset that still carries a white background is the one
-failure worth guarding. It is deterministic, so a stale committed asset shows up as a diff.
+The generator fails and writes no output when it cannot strip the background. It also fails when
+it cannot extract the geometry. A "transparent" asset that still carries a white background is the
+one failure worth guarding. The generator is deterministic, so a stale committed asset appears as
+a diff.
 
-Consumers take geometry and colour from the generated module, never a copied path or a
-restated hex. Editing a generated asset by hand is a defect; change the source and
-regenerate.
+A consumer reads geometry and colour from the built module. A consumer never reads a copied path
+or a restated hex. A hand edit of a built asset is a defect. Change the source file. Then build
+the assets again.
 
 ## 3. Where the mark is used
 
-- **README files** — the root README and the Claude Code plugin README, using the transparent
-  mark.
-- **The Figma plugin listing**, when the plugin is published — a 128×128 solid tile as the
-  icon, optionally the cover. Figma's plugin manifest has no icon field, so this is uploaded
-  in the publish flow rather than built.
+- **README files.** The root README and the Claude Code plugin's README use the transparent mark.
+- **The Figma plugin listing.** The listing uses a 128×128 solid tile as the icon, once the Figma
+  plugin is published. The cover is optional. The Figma plugin manifest format has no icon field,
+  so the publish flow uploads the icon instead of building it.
 
-Claude Code's plugin and marketplace manifests have no icon field either; there, the mark
-appears only via the README, and the display name (§4) carries the rest.
+The Claude Code plugin manifest format and the marketplace manifest format have no icon field
+either. There the mark appears only in the README, and the display name (§4) carries the rest.
 
-**The Figma plugin UI does not render the mark.** Figma's own chrome already shows the
-plugin's icon and name directly above the iframe, so a mark inside the UI would restate both
-one row below.
+The Figma plugin UI does not render the mark. Figma's own chrome already renders the Figma plugin
+icon and name directly above the iframe. A mark inside the UI would restate both one row below.
 
 ## 4. Naming
 
-The project ships two components — one into Figma, one into Claude Code — and each is named
-for what it reaches from where the user is standing. The project itself, being neither
-component, keeps its own name.
+The project ships two components. One component goes into Figma. The other goes into Claude Code.
+Each name says what its component reaches from where the user stands. The project itself is neither
+component, and it keeps its own name.
 
 | Form | Value | Names |
 | --- | --- | --- |
@@ -84,21 +83,21 @@ component, keeps its own name.
 | Project name | `Figma Agent Bridge` | The **project as a whole**, in prose — this repository, the docs, the specs. |
 | Identifier | `figma-agent-bridge` | Every machine-read name, where a display name would be invalid. |
 
-In the repository and its docs, the project is `Figma Agent Bridge` in prose or
-`figma-agent-bridge` in identifier form — either reads correctly, and the choice is a matter
-of whether the surrounding text is prose or code. The two host display names belong to the
-components they name and are used only for those.
+In the repository and its docs, the project is `Figma Agent Bridge` in prose. It is
+`figma-agent-bridge` in identifier form. Either form reads correctly. The choice depends on
+whether the surrounding text is prose or code. Each of the two components holds its own host
+display name. Those names apply to nothing else.
 
-**The name follows the component, not the document.** A Claude-facing doc that tells the user
-to open the Figma plugin still calls it `Agent Bridge` — that is what they will look for in
-Figma's menu. Cross-host instructions use both names, each for its own component.
+The component decides the name, not the doc. A Claude-facing doc that tells the user to open the
+Figma plugin still calls it `Agent Bridge`. The user searches Figma's menu for that name. A
+cross-host instruction uses both names, each for its own component.
 
-*Why two:* inside Figma the user knows they are in Figma, so `Agent Bridge` is the
-informative half; inside Claude, where many capabilities compete, `Figma Bridge` says which
-one reaches Figma.
+*Why two:* inside Figma the user knows they are in Figma, so `Agent Bridge` is the informative
+half. Inside Claude, where many capabilities compete, `Figma Bridge` says which one reaches Figma.
 
-The identifier applies wherever a value is parsed, keyed, or namespaced rather than read:
-the root package name (and so the MCP server name that prefixes every tool), the plugin and
-marketplace `name`, the MCP server key, the `@figma-agent-bridge/*` scope, and the
-repository. Skills and agents are already scoped by it when addressed
-(`figma-agent-bridge:<slug>`), so their slugs carry only their role.
+The identifier applies wherever a value is parsed, keyed, or namespaced rather than read. It
+covers the root package name, the Claude Code plugin's `name`, and the marketplace `name`. It also
+covers the MCP server key, the `@figma-agent-bridge/*` scope, and the repository. The root package
+name is also the MCP server name that prefixes every tool. The identifier already scopes
+every skill and agent in its address (`figma-agent-bridge:<slug>`). A slug therefore carries only
+its role.
