@@ -25,113 +25,116 @@ related:
 
 # Change Feed
 
-> Governed by [[figma-bridge/docs/principles|the principles]]. This feature spans all three layers
-> and the split is load-bearing: the listeners, the self-write attributor, the accumulator, the push
-> frame and the attribution it carries, the server buffer with its per-consumer subtraction and its
-> per-id run history, and the count mirror are **bridge** (**B1** uniform contract, **B3** per-file);
-> `pull_changes` is a no-opinion **tool** (**T6**, **T4**, **T10**); the mechanics of
-> reading the block and draining before acting are **tool usage** and belong to the design-loop
-> skill (**P1**). The feed is a **best-effort freshness hint**, never an authoritative guarantee
-> (**T7**). Tool contracts are authoritative in
-> [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]; the wire envelope in
-> [[figma-bridge/docs/specs/request-envelope|request-envelope.md]]; this spec defines the design
-> those absorb.
+> This spec obeys [[figma-bridge/docs/principles|the principles]]. This feature spans all three layers,
+> and the split is load-bearing. The bridge holds the listeners, the self-write attributor, the
+> accumulator and the push frame. It also holds the attribution the push frame carries, the server
+> buffer and the count mirror. The server buffer subtracts per consumer and holds a per-id run
+> history. The bridge contract is uniform (**B1**) and per-file (**B3**). `pull_changes` is a
+> no-opinion tool (**T6**, **T4**, **T10**). The mechanics of reading the block and draining before
+> acting are tool usage. The design-loop skill owns them (**P1**). The change feed is a best-effort
+> freshness hint, never an authoritative guarantee (**T7**). Tool contracts are authoritative in
+> [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]. The wire envelope is authoritative in
+> [[figma-bridge/docs/specs/request-envelope|request-envelope.md]]. This spec defines the design
+> those docs absorb.
 
 ## Overview
 
-Between two agent turns the **file keeps changing without the agent** — the user moves, renames,
-restyles and **deletes** nodes, and a second agent session on the same file writes to it too. The
-agent's last read is a snapshot that silently goes stale, so it plans against nodes that have moved
-or no longer exist and acts on ghosts.
+Between two agent turns the file keeps changing without the agent. The user moves, renames,
+restyles and removes nodes. A second agent session on the same file writes to it too. The agent's
+last read is a snapshot that silently goes stale. So the agent plans against nodes that moved or no
+longer exist, and it acts on ghosts.
 
-The Change Feed gives the agent a cheap way to ask *"what changed that I did not cause, since I last
-looked?"* right before it acts. The *I* in that question is what makes the design hard: one plugin
-serves every session on the file and broadcasts one frame to all of them, so causation has to be
-established where the writes happen — in the plugin, which alone knows which command touched what —
-and applied where they are read, in each session's own server. While the plugin is connected it
-records document mutations into a **per-file, in-memory buffer on the MCP server**; a
-`pull_changes` tool **drains** that buffer on
-demand; and the pending-edit **count and baseline state** are surfaced each turn as the
-`pending_edits` / `pending_edits_state` fields of the always-on presence block
-([[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]) — so the agent drains only on turns
-where something actually changed or the baseline is not trustworthy.
+The change feed gives the agent a cheap way to ask one question right before it acts. That question
+is *"what changed that I did not cause, since I last looked?"* The *I* in that question is what
+makes the design hard. One Figma plugin serves every session on the file, and the relay broadcasts
+one frame to all of them. So the Figma plugin must establish causation where the writes happen. It
+alone knows which command touched what. Each session's own server must apply that causation where it
+reads the writes. While the Figma plugin is connected, it records document mutations into a
+per-file, in-memory buffer on the server. A `pull_changes` tool drains that buffer on demand. The
+always-on presence block carries the pending-edit count and the baseline state each turn
+([[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]). They are its `pending_edits` and
+`pending_edits_state` fields. So the agent drains only on turns where something actually changed, or
+where the baseline is not trustworthy.
 
-What the buffer holds is not one net effect per node but a short **history of runs** — one writer's
-unbroken stretch of work on an id, collapsed to the properties it left changed and the values it left
-them at. That is what lets a drain answer *who caused this value* rather than only *what is it now*,
-and it is the difference between an agent learning that a node's `x` is `20` and learning that its own
-`x = 10` landed and was then overwritten.
+The buffer does not hold one net effect per node. It holds a short **history of runs**. A run is one
+writer's unbroken stretch of work on an id. The buffer collapses a run to the properties it left
+changed and the values it left them at. That history is what lets a drain answer *who caused this
+value* rather than only *what is it now*. It is the difference between two things an agent learns.
+The first is that a node's `x` is `20`. The second is that its own `x = 10` landed and was then
+overwritten.
 
-It is **pull-based by necessity**: an LLM agent only perceives state when *it* calls a tool. Even
-MCP resource subscriptions never reach the model's reasoning loop, so the design is a pollable tool
-plus a hook that surfaces the signal — not a stream.
+It is pull-based by necessity. An agent only perceives state when it calls a tool. Even MCP resource
+subscriptions never reach the agent's reasoning loop. So the design is a pollable tool plus a hook
+that reports the signal, not a stream.
 
-**It is a hint, not a guarantee (T7).** The feed is a *nudge*: it reduces stale-action surprises and
-lets the agent re-plan proactively, but it never promises to have caught every change. The ultimate
-guard remains that acting on a deleted node **fails loudly** (`NODE_NOT_FOUND`). The feed's job is
-to make that rare, not to replace it.
+It is a hint, not a guarantee (**T7**). The change feed is a nudge. It reduces stale-action
+surprises and lets the agent re-plan proactively, but it never promises to have caught every change.
+The ultimate guard remains that acting on a removed node fails loudly (`NODE_NOT_FOUND`). The change
+feed's job is to make that rare, not to replace it.
 
 ## Scope
 
-**Covers:** capturing edits from Figma events while connected; the source-side attribution of each
-change to the session whose command caused it; the run model the buffer collapses into and the values
-its records carry; the plugin-side accumulator and flush policy; the
-`document_changed` push frame and the attribution it carries; the per-`fileKey` server buffer, the
-per-consumer subtraction it applies on ingest and the `mine` residue that subtraction leaves behind;
-its baseline states; the `pull_changes` drain; and
-the on-disk count mirror that feeds `pending_edits` into the always-on presence block (the
-`UserPromptSubmit` hook itself is owned by
-[[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]).
+**Covers:** the edits the Figma plugin captures from Figma events while it is connected. The spec covers
+the source-side attribution of each change to the session whose command caused it. It covers the run
+model the buffer collapses into, and the values its records carry. It covers the plugin-side
+accumulator and the flush policy. It covers the `document_changed` push frame and the attribution it
+carries. It covers the per-`fileKey` server buffer and the per-consumer subtraction it applies on
+ingest. It covers the `mine` residue that subtraction leaves behind. It covers the buffer's baseline
+states. It covers the `pull_changes` drain. It covers the on-disk count mirror that feeds
+`pending_edits` into the always-on presence block.
+[[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] owns the `UserPromptSubmit` hook
+itself.
 
 **Does not cover:**
 
-- **Offline change tracking.** Figma fires no events while the plugin is closed and exposes no
-  document version number or timestamp (see Design constraints). Edits made while disconnected are
-  invisible; an untrustworthy baseline is reported as such (re-read fully), it does not reconstruct
-  history.
-- **Variables.** `documentchange` does not fire for variable edits (a known Figma gap).
-- **Before-values.** A record carries the **final** value of each changed property, never the value it
-  held before. `documentchange` supplies no old value and the buffer holds no document snapshot to
-  derive one, so *what it was* is only ever the agent's own last read. A diff is therefore something
-  the agent computes against its snapshot, not something the feed hands it.
-- **Values that do not fit, and values a create would need.** A property whose value exceeds the size
-  cap is reported by name alone (see Values, and the cap that bounds them); `create` and `delete`
-  records carry no values at all, a create's "final value" being an entire node spec. The agent
-  re-reads the node in both cases — the names-only record survives as the **fallback** rather than as
-  the rule.
-- **Write arbitration.** The feed *reports*; it does not lock, queue, order or reconcile concurrent
-  writers. Two sessions writing the same node both succeed, last write wins in Figma, and each is
-  told afterwards what the other did. Whether an agent should then yield, redo or ask is tool usage,
-  not a capability of the feed.
-- **Per-property causation between writers.** Causation is resolved to a **run** — one writer's
-  unbroken stretch of work on an id — never to a property inside one. Where a run names several
-  writers the design does not claim which of them set which property (see Limitations). The one
-  per-property split it does make is *this session versus everyone else*, carried by `mine`.
-- **Sub-session attribution.** The writer key is the session. Subagents inside one session share it,
-  because they share one MCP server, one buffer and one count file (see The writer key is the
-  session).
-- **The component index's own freshness**, which consumes the same push
-  ([[figma-bridge/docs/specs/component-index|component-index.md]]); this feed is a parallel consumer
-  of one frame, not a replacement.
+- **Offline change tracking.** Figma fires no events while the Figma plugin is closed. Figma exposes
+  no document version number or timestamp (see Design constraints). Edits made while disconnected
+  are invisible. The change feed reports an untrustworthy baseline as untrustworthy. An
+  untrustworthy baseline obliges a full re-read. The change feed does not reconstruct history.
+- **Variables.** `documentchange` does not fire for variable edits. This is a known Figma gap.
+- **Before-values.** A record carries the final value of each changed property, never the value it
+  held before. `documentchange` supplies no old value. The buffer holds no document snapshot to
+  derive one. So *what it was* is only ever the agent's own last read. The agent therefore computes
+  a diff against its own snapshot, and the change feed does not hand it one.
+- **Values that do not fit, and values a create would need.** A record reports a property by name
+  alone when its value exceeds the size cap (see Values, and the cap that bounds them). `create` and
+  `delete` records carry no values at all. A create's "final value" is an entire node spec. The
+  agent re-reads the node in both cases. The names-only record survives as the fallback, not as the
+  rule.
+- **Write arbitration.** The change feed reports. It does not lock, queue, order or reconcile
+  concurrent writers. Two sessions writing the same node both succeed, and last write wins in Figma.
+  Afterwards the change feed reports to each session what the other did. Whether an agent should
+  then yield, redo or ask is tool usage, not a capability of the change feed.
+- **Per-property causation between writers.** The design resolves causation to a **run**, never to a
+  property inside one. A run is one writer's unbroken stretch of work on an id. Where a run names
+  several writers, the design does not claim which of them set which property (see Limitations). The
+  one per-property split it does make is *this session versus everyone else*, and `mine` carries it.
+- **Sub-session attribution.** The writer key is the session. Subagents inside one session share it
+  (see The writer key is the session). They share it because they share one server, one buffer and
+  one count file.
+- **The component index's own freshness.** The component index consumes the same push
+  ([[figma-bridge/docs/specs/component-index|component-index.md]]). This change feed is a parallel
+  consumer of one frame, not a replacement.
 
 ## Three-layer placement
 
 | Layer | Responsibility here |
 |---|---|
 | **Bridge** | Plugin listeners → self-write attributor → accumulator → the enriched `document_changed` push (**B1**); server buffers per `fileKey` (**B3**), each subtracting its own session's writes on ingest; the count mirror file. Carries changes faithfully; compacts events into runs, carries the values they left and names their writer, but never interprets node *meaning* (**B1**). |
-| **Tool** | `pull_changes({fileKey, limit?, detail?})` — drains and returns the buffer in a compact, bounded envelope (**T4/T10**), folded per id by default and per run on request. Pure capability, **no opinion** (**T6**). |
-| **Plugin** | The count mirror feeds `pending_edits` / `pending_edits_state` in the always-on presence block; the design-loop skill states the **mechanics** of the loop — which field to read, when the drain is worth a call, what a broken baseline obliges. That is **tool usage** under **P1**, not taste: it is how the surface is operated, and it has no defensible alternative reading. Anything about *how often* to re-verify beyond that (re-read before every batch, not just before a destructive one) is a preference and lives in `figma-bridge-prefs`. |
+| **Tool** | `pull_changes({fileKey, limit?, detail?})` drains the buffer and returns it in a compact, bounded envelope (**T4/T10**), folded per id by default and per run on request. Pure capability, no opinion (**T6**). |
+| **Plugin** | The count mirror feeds `pending_edits` / `pending_edits_state` in the always-on presence block. The design-loop skill states the mechanics of the loop: which field to read, when the drain is worth a call, what a broken baseline obliges. That is tool usage under **P1**, not taste. It is how an agent operates the surface, and it has no defensible alternative reading. Anything about how often to re-check beyond that is a preference (re-read before every batch, not just before a destructive one), and `figma-bridge-prefs` holds it. |
 
-A client without the skill can still call `pull_changes` deliberately — the tool carries no opinion
-(**T6**) and the skill only documents its operation.
+A client without the skill can still call `pull_changes` deliberately. The tool carries no opinion
+(**T6**), and the skill only documents its operation.
 
 ## Events captured
 
-Three `figma.on(...)` listeners in the plugin sandbox. `documentchange` carries both node and style
-changes (style edits surface as its `STYLE_CREATE` / `STYLE_DELETE` / `STYLE_PROPERTY_CHANGE`
-subtypes — a **separate `stylechange` listener is redundant and is not used**). Node/style changes
-are **accumulated** (each into its own collapsing map, whose entries are that id's runs); page and
-selection are **latest-wins single slots** so their noise cannot flood the buffer.
+The Figma plugin's sandbox holds three `figma.on(...)` listeners. `documentchange` carries both node
+and style changes. Style edits arrive as its `STYLE_CREATE` / `STYLE_DELETE` /
+`STYLE_PROPERTY_CHANGE` subtypes. A separate `stylechange` listener is redundant, and the
+Figma plugin does not use one. The accumulator takes node and style changes, each into its own
+collapsing map. A map's entries are that id's runs. Page and selection are latest-wins single slots,
+so their noise cannot flood the buffer.
 
 | Listener | Treatment | Yields | Why captured |
 |---|---|---|---|
@@ -144,168 +147,181 @@ ui `message`.
 
 ## Attribution — which session caused a change
 
-`origin: 'LOCAL'` covers the user's edits and every plugin-issued edit alike (see Design
-constraints), so a change is only ever separable from the agent's own work **at source**, by knowing
-which command was running when it happened. That is the whole reason the write scope exists. It is
-also the reason attribution cannot stop there: **one plugin serves every session on the file**, and
-one `document_changed` frame is broadcast to all of them. A drop decided in the plugin is a drop for
-*everyone*.
+`origin: 'LOCAL'` covers the user's edits and every edit the Figma plugin issues alike (see Design
+constraints). So a change is only ever separable from the agent's own work at source. It is
+separable only by which command was running when it happened. That is the whole reason the write
+scope exists. It is also the reason attribution cannot stop there. One Figma plugin serves every
+session on the file, and the relay broadcasts one `document_changed` frame to all of them. A drop
+the Figma plugin decides is a drop for everyone.
 
-That is not a tuning question. A plugin that drops what session A caused makes A's work invisible to
-session B, and B's feed then reports `pending_edits: 0` — which the design defines as *nothing
-changed, the snapshot is good*. B is confidently wrong over a stale snapshot, which is the exact
-failure the feed exists to prevent, reached with another agent in place of the user, and reached
-**silently**.
+That is not a tuning question. A Figma plugin that drops what session A caused makes A's work
+invisible to session B. B's change feed then reports `pending_edits: 0`, which the design defines as
+*nothing changed, the snapshot is good*. B is confidently wrong over a stale snapshot. That is the
+exact failure the change feed exists to prevent, reached with another agent in place of the user,
+and reached silently.
 
-**So the plugin attributes and the consumer subtracts.** The plugin stamps every record with the
-sessions that caused it; each server drops the records stamped with *its own* session and keeps the
-rest. Every other split fails on a fact of the transport:
+So the Figma plugin attributes and the consumer subtracts. The Figma plugin stamps every record with
+the sessions that caused it. Each server drops the records stamped with its own session, and keeps
+the rest. Every other split fails on a fact of the transport:
 
-- **The plugin cannot subtract per consumer.** The relay is a dumb broadcaster with no unicast — one
-  frame reaches every member of the channel or none does. A per-consumer frame would mean N frames
-  on the socket that also carries command replies, against the one budget the flusher exists to
-  protect.
-- **The server cannot attribute for itself.** It does see other sessions' command frames — the relay
+- The Figma plugin cannot subtract per consumer. The relay is a dumb broadcaster with no
+  unicast. One frame reaches every member of the channel, or none does. A per-consumer frame would
+  mean N frames on the socket that also carries command replies. Those N frames spend the one
+  budget the flusher exists to protect.
+- The server cannot attribute for itself. It does see other sessions' command frames. The relay
   re-broadcasts channel messages to every member, so `meta.sessionId` and `params` of another
-  session's command already arrive — but params name only the ids the agent *chose*. They cannot
-  name the nodes a command **created** (the tree builder returns one root for a hundred nodes, which
-  is why `claim` exists) nor the nodes a write **re-flows without naming**, which needs the document
-  the server does not hold. Reconstructing causation server-side would be a second, weaker copy of
-  the write scope, drifting against the real one.
+  session's command already arrive. But params name only the ids the agent chose. They cannot name
+  the nodes a command created. The tree builder returns one root for a hundred nodes, which is why
+  `claim` exists. They cannot name the nodes a write re-flows without naming, which needs the
+  document the server does not hold. Reconstructing causation server-side would be a second, weaker
+  copy of the write scope. It would drift against the real one.
 
-Attribution therefore rides the frame, and the frame is broadcast: **every consumer sees every
-session's records and discards its own.**
+Attribution therefore rides the frame, and the relay broadcasts the frame. Every consumer sees every
+session's records and discards its own.
 
 ### The writer key is the session
 
-The unit of attribution is the **Claude Code session**, named by `meta.sessionId`
-([[figma-bridge/docs/specs/request-envelope|request-envelope.md]]), which already rides every command
-frame the plugin receives. The plugin's UI realm forwards it into the sandbox alongside the B3
-target, so the write scope can key on it; that is an internal message field, not a wire addition.
+The unit of attribution is the **Claude Code session**. `meta.sessionId` names it
+([[figma-bridge/docs/specs/request-envelope|request-envelope.md]]), and it already rides every
+command frame the Figma plugin receives. The Figma plugin's UI iframe forwards it into the sandbox
+alongside the B3 target, so the write scope can key on it. That field is an internal message field,
+not a wire addition.
 
-**Not `agentId`.** A session's subagents share its `sessionId` and are told apart only by `agentId` —
-but they also share one MCP server, one buffer and one count file, so a finer writer key would have
-no distinct consumer to serve. The granularity of attribution is the granularity of consumption, and
+**Not `agentId`.** A session's subagents share its `sessionId`, and `agentId` alone separates them.
+But they also share one server, one buffer and one count file. So a finer writer key would have no
+distinct consumer to serve. The granularity of attribution is the granularity of consumption, and
 that is the session. Two subagents in one session are one writer here, and each sees the other's
-work as its own — correct, because they read one buffer.
+work as its own. That is correct, because they read one buffer.
 
-**`_unattributed` is a writer.** A command that carries no `sessionId` — the identity hook absent
-(see Fallback) — opens a generation under the reserved literal `_unattributed`, and its records are
-stamped with it. A server that has never received a `sessionId` subtracts that writer, so the
-degraded route keeps exactly the single-agent behaviour. The literal is the same
-sentinel the count mirror keys on, and it is one value in both places by construction, not by
-coincidence: the writer a server subtracts and the count file it writes are both
-`sessionIdentity.current() ?? '_unattributed'`. No platform session id collides with it (the same
-format argument the count mirror makes), and a stray agent-supplied one is the same benign misroute.
+`_unattributed` is a writer. A command that carries no `sessionId` opens a generation under the
+reserved literal `_unattributed`. Such a command arrives when the identity hook is absent (see
+Fallback). The Figma plugin stamps that command's records with the literal. A server that has never
+received a `sessionId` subtracts that writer, so the degraded route keeps exactly the single-agent
+behaviour. The literal is the same sentinel the count mirror keys on. It is one value in both places
+by construction, not by coincidence. The writer a server subtracts and the count file it writes are
+both `sessionIdentity.current() ?? '_unattributed'`. No platform session id collides with it (the
+same format argument the count mirror makes). A stray agent-supplied one is the same benign
+misroute.
 
 ### A record names its LATEST writer, not everyone who has touched the id
 
-Two sessions can both have touched one id — A moved a node, B moved it again, and both generations
-are still retained when a change on it is delivered. `by` names **only the later toucher**.
+Two sessions can both have touched one id. A moved a node, B moved it again, and both generations
+are still retained when a change on it arrives. `by` names only the later toucher.
 
-Attributing it to the set of everyone retaining the id is the tempting reading — it is a truthful
-answer to *"who has a claim here"* — but it answers the wrong question and it **cancels itself**.
-Ingest drops a record whose `by` names the reader; with both sessions named, both drop it, and the
-change reaches **nobody**. Retention is what makes this reachable rather than exotic: it deliberately
-remembers an id for many dispatches, so *"who has touched this"* keeps growing while *"who caused
-this change"* stays singular. The two coincide only while one session writes, which is why a set
+The tempting reading attributes it to the set of everyone retaining the id. That set is a truthful
+answer to *"who has a claim here"*. But it answers the wrong question, and it cancels itself. Ingest
+drops a record whose `by` names the reader. With both sessions named, both drop it, and the change
+reaches nobody. Retention is what makes this reachable rather than exotic. Retention deliberately
+remembers an id for many dispatches. So *"who has touched this"* keeps growing while *"who caused
+this change"* stays singular. The two coincide only while one session writes. That is why a set
 looks equivalent to the one-agent rule and is not.
 
-Naming the later toucher costs an over-report to the superseded session — it is told a node it had
-written has changed. That is not a false nudge: its snapshot **is** stale, which is the signal the
-feed exists to carry, and `mine` names the properties it wrote earlier so it reads the record as
-*superseded*, not as *never landed*. Set against silence to both parties, an accurate nudge to one
-is the cheaper failure — and this design consistently prefers over-reporting to silence.
+Naming the later toucher costs an over-report to the superseded session. The change feed reports to
+that session that a node it had written has changed. That is not a false nudge. Its snapshot is
+stale, which is the signal the change feed exists to carry. `mine` names the properties it wrote
+earlier, so it reads the record as *superseded*, not as *never landed*. Set against silence to both
+parties, an accurate nudge to one is the cheaper failure. This design consistently prefers
+over-reporting to silence.
 
-Later is decided by **touch order**, not by wall clock: every touch takes a monotonic tick, and
-re-touching an id makes that writer latest again. Elapsed time is not evidence of causation anywhere
-in this design, and a coarse clock would make two touches in the same millisecond unorderable.
-Figma applies last-write-wins, so the value a record carries belongs to its latest toucher — which
-is what makes that session, and only that session, the one for whom the record is not news.
+Touch order decides which writer is later, and the wall clock does not. Every touch takes a
+monotonic tick, and a new touch on an id makes that writer latest again. Elapsed time is not
+evidence of causation anywhere in this design. A coarse clock would make two touches in the same
+millisecond unorderable. Figma applies last-write-wins, so the latest toucher set the value a record
+carries. That is what makes that session, and only that session, the one for whom the record is not
+news.
 
 ### Two masks, because the reflow rule is per consumer
 
-**`rf` stays a set, and the asymmetry with `by` is deliberate.** The two masks make different
-claims. `by` claims authorship of one change, and a run has one writer — so two names there is not a
-richer answer but a self-cancelling one. `rf` claims only that a change is *explicable* as this
-writer's cascade, which is genuinely true of several sessions at once: two sessions working inside
-one auto-layout parent each hold every child of it in their closure. A set there is a true statement.
-The ingest rule keeps the asymmetry safe — a reader subtracts on `rf` only when `by` is empty, so an
-`rf` bit can never suppress a named write; it acts only on a pure cascade, where "any of these could
-have caused it" is the honest answer. Narrowing `rf` would strip the bit from the loser and report
-that session its own cascade as foreign news, which is the one thing the mask exists to prevent.
+`rf` stays a set, and the asymmetry with `by` is deliberate. The two masks make different
+claims. `by` claims authorship of one change, and a run has one writer. So two names there is not a
+richer answer but a self-cancelling one. `rf` claims only that a change is explicable as this
+writer's cascade. That claim is genuinely true of several sessions at once. Two sessions working
+inside one auto-layout parent each hold every child of it in their closure. A set there is a true
+statement. The ingest rule keeps the asymmetry safe. A reader subtracts on `rf` only when `by` is
+empty, so an `rf` bit can never suppress a named write. It acts only on a pure cascade, where "any
+of these could have caused it" is the honest answer. Narrowing `rf` would strip the bit from the
+loser, and would report that session its own cascade as foreign news. That is the one thing the mask
+exists to prevent.
 
-Membership in the reflow closure is as session-scoped as membership in the touched set: an id can
-sit inside A's cascade and be untouched by B. A record therefore carries **two** attributions — the
-writers that **touched** the id, and the writers whose **reflow closure** contains it — and each
-consumer reads its own bit out of each.
+Membership in the reflow closure is as session-scoped as membership in the touched set. An id can be
+inside A's cascade and stay untouched by B. A record therefore carries two attributions. The first
+is the writers that touched the id. The second is the writers whose reflow closure holds it. Each
+consumer reads its own bit out of each attribution.
 
-This is what keeps property-level subtraction alive under N writers rather than degrading it. It
-also makes it *more* informative than the single-agent case: a cascade is noise to the session that
-caused it and **news to a session that did not**, whose snapshot of that node's geometry has just
-gone stale. A single global subtraction, performed in the plugin, would destroy that for every
-consumer at once. Where two sessions' closures overlap the news is lost to both, and that residual is
-stated in Limitations.
+This is what keeps property-level subtraction alive under N writers, rather than degrading it. It
+also makes that subtraction more informative than the single-agent case. A cascade is noise to the
+session that caused it. It is news to a session that did not cause it. That session's snapshot of
+the node's geometry has just gone stale. A single global subtraction inside the Figma plugin would
+destroy that for every consumer at once. Where two sessions' closures overlap, the news is lost to
+both. Limitations states that residual.
 
-**The closure is computed in the plugin and consumed in the server.** Only the plugin can compute
-it — it alone holds the document and the command that named the ids. The rule that *consumes* it —
-subtract `CASCADE_PROPS` from `props[]`, keep the remainder, drop only when nothing survives — runs
-once per consumer, at ingest, against that consumer's own `rf` bit. The algebra is the same
-subtraction either way; what is session-scoped is whose closure it is evaluated against.
+The Figma plugin computes the closure, and the server consumes it. Only the Figma plugin can compute
+it. It alone holds the document and the command that named the ids. The rule that consumes it runs
+once per consumer, at ingest, against that consumer's own `rf` bit. That rule subtracts
+`CASCADE_PROPS` from `props[]`, keeps the remainder, and drops the record only when nothing
+survives. The algebra is the same subtraction either way. What is session-scoped is whose closure
+the server evaluates it against.
 
 ### What it costs
 
-Every agent write crosses the wire, including on a file with one agent, where the sole consumer
-will discard it. That cost is paid deliberately, and the shape of it matters:
+Every agent write crosses the wire. That holds on a file with one agent too, where the sole
+consumer will discard the write. The design pays that cost deliberately, and the shape of it
+matters:
 
-- **A file only the agent writes to still emits a frame every flush window.** An eliding design emits
-  nothing at all there — nothing survives to accumulate, and an empty flush is suppressed — so this is
-  where carrying the agent's own writes shows most plainly: a frame per flush window for as long as a
-  build runs, on a file where no other party is editing. Above that floor the cost is bytes rather
-  than frames: the rate stays bounded by the accumulator plus `FLUSH_MAX_WAIT_MS` and capped again at
-  `FEED_FRAMES_PER_SEC`, neither of which changes when more records fold into one flush. The budget a
-  command **reply** needs is therefore preserved — the constraint that would otherwise have made this
-  design impossible — but `FEED_FRAMES_PER_SEC` is a live bound during a build rather than a
-  theoretical one, and the excess it refuses folds back into the accumulator.
-- **The accumulator's cap is spent by the agent's own work too.** Its maps are keyed by id, so a
-  hundred-node build folds to about a hundred entries rather than one per raw event. It cannot be
-  sized against the largest build, because build size has no bound — a tree spec is arbitrarily
-  large and a `batch` can chain several inside one flush window. So `ACCUM_CAP` is a memory bound
-  that a big enough build reaches, and reaching it sets `overflow`, which breaks every consumer's
-  baseline **including the builder's**: the one operation this design makes able to oblige a session
-  a re-read of the file it just wrote. Disclosed in Limitations rather than argued away.
-- **Values are the largest per-record cost, and they are paid on records their author discards.**
-  Every `update` carries the final value of each changed property that fits, the agent's own writes
-  included — and the agent's own server drops those at ingest. On a file with one agent that is the
-  whole population, so the full value cost is paid for zero delivered information. It is the same
-  deliberate trade as carrying own-writes at all (the plugin cannot know who is listening), now paid
-  in bytes as well as frames, and it is bounded per record by `VALUE_MAX_BYTES` × `RECORD_VALUE_BUDGET`
-  rather than by the flush rate — so a build makes frames no more frequent and each frame heavier.
-- **A co-agent's build inflates the count.** A session that builds three hundred nodes leaves three
-  hundred pending things in every *other* session's buffer — honest (they did change, and none of
-  them by that reader), but no longer drainable in one bounded call. The design keeps the drain
-  bounded rather than special-casing size; what an agent does with a large foreign count — re-read a
-  region rather than consume three hundred records — is tool usage under **P1**.
+- A file only the agent writes to still pushes a frame every flush window. An eliding design
+  pushes nothing at all there. Nothing survives to accumulate, and the flusher suppresses an empty
+  flush. So the cost of carrying the agent's own writes is plainest here. The Figma plugin pushes
+  one frame per flush window for as long as a build runs, on a file where no other party is editing.
+  Above that floor the cost is bytes rather than frames. The accumulator plus `FLUSH_MAX_WAIT_MS`
+  bound the rate, and `FEED_FRAMES_PER_SEC` caps it again. Neither bound changes when more records
+  fold into one flush. The design therefore preserves the budget a command reply needs. That budget
+  is the constraint that would otherwise have made this design impossible. But
+  `FEED_FRAMES_PER_SEC` is a live bound during a build rather than a theoretical one. The excess it
+  refuses folds back into the accumulator.
+- The agent's own work spends the accumulator's cap too. The accumulator's maps are keyed by id.
+  A hundred-node build therefore folds to about a hundred entries rather than one per raw event. The
+  cap cannot be sized against the largest build, because build size has no bound. A tree spec is
+  arbitrarily large, and a `batch` can chain several inside one flush window. So `ACCUM_CAP` is a
+  memory bound that a big enough build reaches. Reaching it sets `overflow`, which breaks every
+  consumer's baseline, the builder's included. That is the one operation this design makes able to
+  oblige a session a re-read of the file it just wrote. Limitations discloses this cost rather than
+  arguing it away.
+- Values are the largest per-record cost, and the design pays them on records their author
+  discards. Every `update` carries the final value of each changed property that fits, the agent's
+  own writes included. The agent's own server drops those at ingest. On a file with one agent those
+  writes are the whole population. So the design pays the full value cost for zero delivered
+  information. It is the same deliberate trade as carrying own-writes at all. The Figma plugin
+  cannot know who is listening. The design now pays that trade in bytes as well as frames.
+  `VALUE_MAX_BYTES` × `RECORD_VALUE_BUDGET` bounds it per record, and the flush rate does not. So a
+  build makes frames no more frequent, and each frame heavier.
+- A co-agent's build inflates the count. A session that builds three hundred nodes leaves three
+  hundred pending things in every other session's buffer. That count is honest. They did change, and
+  none of them by that reader. Those three hundred records are no longer drainable in one bounded
+  call. The design keeps the drain bounded rather than special-casing size. What an agent does with
+  a large foreign count is tool usage under **P1**. For example, an agent re-reads a region rather
+  than consuming three hundred records.
 
-The alternative — eliding at source whenever the plugin believes it is the only session's work in
-the frame — is refused, because the plugin cannot know. The relay announces no membership, a `join`
-is invisible to it, and a session that joined through an explicit connect and has only ever drained
-has issued no command the plugin could have seen. Eliding on that guess starves exactly the consumer
-that is quietest: silence, when the guess is wrong, to save bytes.
+The alternative elides at source whenever the Figma plugin believes the frame carries one session's
+work alone. The design does not take it, because the Figma plugin cannot know. The relay announces
+no membership, and a `join` is invisible to it. A session that joined through an explicit connect
+and has only ever drained has issued no command the Figma plugin could have seen. Eliding on that
+guess starves exactly the consumer that is quietest: silence, when the guess is wrong, to save
+bytes.
 
 ### What a second session can stand in for
 
-Because a second session's writes are foreign to the first **by construction**, the conditions that
-otherwise need a person at the keyboard — a not-the-agent create, update, delete or rename surviving
-attribution, at the same instant the agent is writing — are producible by a second agent.
-Attribution is checkable without a human.
+A second session's writes are foreign to the first by construction. So the conditions that otherwise
+need the user at the keyboard are producible by a second agent. Those conditions are a create, an
+update, a delete or a rename that the agent did not cause. That change survives attribution at the
+same instant the agent is writing. Attribution is checkable without a human.
 
-**Event-shape fidelity does not.** An agent's edits enter through the plugin's command switch; a
-person's enter through Figma's own editor, and the runtime does not emit them identically. Inside an
-auto-layout frame a person's arrow key **reorders** a child among its siblings and carries `parent`
-alongside the positional properties (see Design constraints) — a shape no command dispatch produces.
-A second session can therefore stand in for *who* caused a change, never for *what a human's change
-looks like on the wire*. The two are separate claims and only the first is machine-producible.
+Event-shape fidelity does not. An agent's edits enter through the Figma plugin's command switch. The
+user's edits enter through Figma's own editor, and the runtime does not fire them identically.
+Inside an auto-layout frame the user's arrow key reorders a child among its siblings. That arrow key
+carries `parent` alongside the positional properties (see Design constraints). No command dispatch
+causes that shape. A second session can therefore stand in for *who* caused a change, never for
+*what the user's change looks like on the wire*. The two are separate claims, and only the first is
+machine-producible.
 
 ## The change record
 
@@ -377,120 +393,122 @@ type DrainedRecord = {
 }
 ```
 
-Four shapes, because the same change is four different things on its way through: a set of causes in
-the plugin, a bitmask on the wire, a run inside a per-id history, and a folded net effect in the
-drain. Naming them separately is what keeps each end's field set decidable.
+Four shapes, because the same change is four different things on its way through. It is a set of
+causes in the Figma plugin. It is a bitmask on the wire. It is a run inside a per-id history. It is
+a folded net effect in the drain. Naming them separately is what keeps each end's field set
+decidable.
 
-- **Attribution is a bitmask over a per-frame table, not a `source` string.** The writers are named
-  once per frame in `params.writers[]` (see The push frame) and each record carries the *indices*
-  into it. Three reasons, in order of weight. A record needs a **set** of writers, which a single
-  string cannot express. Records are numerous — one flush can carry a whole build — so the field is
-  paid per record and a session id is a long opaque value to pay repeatedly; an integer is a few
-  bytes against roughly fifty, and the ids themselves are paid once per frame however many records
-  reference them (**T4**). And the two-letter names are the same economy: a field name on a numerous
-  record is wire cost like any other, which is why the verbose alternative is the frame table, where
-  it is paid once.
-- **Absent means unattributed, and unattributed means everybody keeps it.** A record with no `by` is
-  kept by every consumer, so every failure of attribution — a writer that won no bit, a harvest that
-  missed an id, an older peer that stamps nothing — surfaces as an over-report to someone, never as
-  silence. The masks fail in the same direction the rest of the attributor does. Under the run model
-  it costs one thing more: an unattributed record resolves to the **empty** writer key, which is the
-  user's, so it merges into an adjacent user run and reads as the user's work. The failure stays an
-  over-report and becomes a **mislabel** as well; both are stated in Limitations.
-- **`rf` is node-only.** No real `StyleChangeProperty` is a cascade property, so a style record never
-  carries one; styles are decided by `by` alone. A `select` record carries **neither** mask — it has
-  no id, so there is nothing to attribute it on, which is the same fact that keeps it on the
-  in-flight rule.
-- `name` is included on create/update/page because it materially helps the agent reason
-  (*"Button/Primary was moved"*) and is cheap for non-deletes; a deleted node becomes a
-  `RemovedNode` exposing only `id`, `type`, `removed:true`, so `name` is honestly absent there.
+- Attribution is a bitmask over a per-frame table, not a `source` string. The frame names the
+  writers once in `params.writers[]` (see The push frame). Each record carries the indices into it.
+  Three reasons, in order of weight. A record needs a set of writers, which a single string cannot
+  hold. Records are numerous. One flush can carry a whole build. So each record pays for the field,
+  and a session id is a long opaque value to pay repeatedly. An integer is a few bytes against
+  roughly fifty. The frame pays for the ids themselves once, however many records reference them
+  (**T4**). And the two-letter names are the same economy. A field name on a numerous record is wire
+  cost like any other. That is why the verbose alternative is the frame table, where the frame pays
+  it once.
+- Absent means unattributed, and unattributed means everybody keeps it. Every consumer keeps a
+  record with no `by`. So every failure of attribution reaches someone as an over-report, never as
+  silence. Those failures include a writer that won no bit, a harvest that missed an id, and an
+  older peer that stamps nothing. The masks fail in the same direction the rest of the attributor
+  does. Under the run model it costs one thing more. An unattributed record resolves to the empty
+  writer key, which is the user's. So it merges into an adjacent user run and reads as the user's
+  work. The failure stays an over-report and becomes a mislabel as well. Limitations states both.
+- `rf` is node-only. No real `StyleChangeProperty` is a cascade property, so a style record never
+  carries one. `by` alone decides styles. A `select` record carries neither mask. It has no id, so
+  there is nothing to attribute it on. That same fact keeps it on the in-flight rule.
+- A record carries `name` on create, update and page, because it materially helps the agent reason
+  (*"Button/Primary was moved"*). `name` is cheap for non-deletes. A deleted node becomes a
+  `RemovedNode` that carries only `id`, `type` and `removed:true`. So `name` is honestly absent
+  there.
 - `props[]` exists only on `update` / `style_update`. Create and delete carry no changed-property
-  list — the reader re-reads the whole node.
-- **A wire record is one run, not one id.** Where a flush window contains a writer change on one node
-  it carries two records for that id, in order. `params.changes[]` is therefore **ordered**, and for a
-  given id the order is the run order; a consumer that reorders them corrupts the history it is
-  reconstructing. Ordering across *different* ids carries no meaning. A record the accumulator
-  produced by merging two runs under `RUNS_PER_ID_CAP` carries `merged`, so a loss of order at source
-  is visible to the server rather than indistinguishable from a genuine single run.
-- **`select` is bounded (T10).** A marquee over a thousand nodes must not put a thousand ids on the
-  wire. `ids` is truncated to `SELECT_IDS_CAP` and `count` carries the true size when truncated. The
-  cap is a tuning constant, not a contract; the invariant is that a `select` record is O(1) in wire
-  size.
+  list. The reader re-reads the whole node.
+- A wire record is one run, not one id. Where a flush window holds a writer change on one node,
+  it carries two records for that id, in order. `params.changes[]` is therefore ordered, and for a
+  given id the order is the run order. A consumer that reorders them corrupts the history it is
+  reconstructing. Ordering across different ids carries no meaning. A record that the accumulator
+  merged from two runs under `RUNS_PER_ID_CAP` carries `merged`. So the server sees a loss of order
+  at source, and does not mistake it for a genuine single run.
+- `select` is bounded (**T10**). A marquee over a thousand nodes must not put a thousand ids on the
+  wire. `ids` is truncated to `SELECT_IDS_CAP`, and `count` carries the true size when truncated.
+  The cap is a tuning constant, not a contract. The invariant is that a `select` record is O(1) in
+  wire size.
 
 ### Values, and the cap that bounds them
 
-A record that names `x` as changed poses a question; a record that says `x = 20` answers one. The
-difference is a re-read per node per drain, on the surface **T4** governs most tightly — so values are
-carried where they are cheap and withheld where they are not, and the withholding is per property
-rather than per record, so one expensive property never costs the twenty cheap ones beside it.
+A record that names `x` as changed poses a question. A record that says `x = 20` answers one. The
+difference is a re-read per node per drain, on the surface **T4** governs most tightly. So a record
+carries a value where it is cheap and withholds it where it is not. It withholds per property rather
+than per record. So one expensive property never costs the twenty cheap ones beside it.
 
-- **Values are read at admit time, from the node the event hands over.** That is synchronous property
-  access on a node already in hand, never an id resolution, so it does not disturb the constraint that
-  the `documentchange` handler performs no lookups (see Design constraints). An access that throws —
-  a node on a page the runtime has not loaded — yields **no value**: the property keeps its place in
-  `props` and gains no entry in `set`. Reading fails toward the names-only record, never toward an
-  exception in the handler.
-- **The per-property cap is `VALUE_MAX_BYTES`**, measured on the value's JSON serialization. Sized in
-  the low hundreds of bytes, it admits a number, a boolean, a short string, a single paint, one
-  effect, a constraints object or a layout mode, and refuses a vector path, an image fill, a long
-  text-run array and a variable-mode map. It is the size, never the property name, that decides: a
-  table of expensive property names would drift against the runtime, while a byte count cannot.
-- **Measuring is bounded too, not only the value.** Learning that an eight-kilobyte string, a vector
-  network or a sixty-paint array is over the cap must not cost a full serialization inside the
-  synchronous handler, per property, per event, on records every consumer may drop. So an **O(1)
-  pre-check refuses the obvious offenders before anything is serialized** — a string longer than
-  `VALUE_MAX_BYTES`, an array longer than `VALUE_MAX_ITEMS` — and only what survives it is serialized,
-  by a serializer free to abort the moment it passes the cap. The rule that size decides is intact:
-  the pre-check is a size test too, and it is the same test performed on the cheapest available
-  measure of size.
-- **The per-record budget is `RECORD_VALUE_BUDGET`.** Properties are considered in **ascending
-  serialized size, ties broken by name**, and each is carried while it fits both the per-property cap
-  and the record's remaining budget. Ascending order maximises how many properties one budget answers;
-  the tie-break makes the outcome deterministic, and therefore testable, rather than dependent on the
-  order the runtime happened to list them in.
-- **A third budget bounds the response, not the record.** `DRAIN_VALUE_BUDGET` (see Bounding) caps
-  what one drain spends on values across all its entries, past which entries render names-only. A
-  value these two caps admit therefore still reaches the agent only if the response has budget left
-  for it.
-- **`props` is complete and unconditional; `set` is a subset of it.** A property in `props` and absent
-  from `set` is the honest form of *this changed and you must re-read it*, which is exactly the record
+- The attributor reads values at admit time, from the node the event carries. That is synchronous
+  property access on a node already in hand, never an id resolution. So it does not disturb the
+  constraint that the `documentchange` handler resolves no ids (see Design constraints). When an
+  access throws, the record carries no value for that property. One such access is a read of a node
+  on a page the runtime has not loaded. The property keeps its place in `props` and gains no entry in
+  `set`. Reading fails toward the names-only record, never toward an exception in the handler.
+- The per-property cap is `VALUE_MAX_BYTES`, measured on the value's JSON serialization. The cap
+  is sized in the low hundreds of bytes. It admits a number, a boolean, a short string, a single
+  paint, one effect, a constraints object or a layout mode. It refuses a vector path, an image fill,
+  a long text-run array and a variable-mode map. It is the size, never the property name, that
+  decides. A table of expensive property names would drift against the runtime, while a byte count
+  cannot.
+- The design bounds the measuring too, not only the value. Learning that an eight-kilobyte
+  string, a vector network or a sixty-paint array is over the cap must not cost a full serialization.
+  That serialization would run inside the synchronous handler, per property, per event, on records
+  every consumer may drop. So an O(1) pre-check refuses the obvious offenders before anything is
+  serialized. Those offenders are a string longer than `VALUE_MAX_BYTES` and an array longer than
+  `VALUE_MAX_ITEMS`. The serializer then takes only what survives the pre-check. It is free to abort
+  the moment it passes the cap. The rule that size decides is intact. The pre-check is a size test
+  too. It is the same test on the cheapest available measure of size.
+- The per-record budget is `RECORD_VALUE_BUDGET`. Properties are considered in ascending
+  serialized size, with ties broken by name. The record carries each property while it fits both the
+  per-property cap and the record's remaining budget. Ascending order maximises how many properties
+  one budget answers. The tie-break makes the outcome deterministic, and therefore testable, rather
+  than dependent on the order the runtime happened to list them in.
+- A third budget bounds the response, not the record. `DRAIN_VALUE_BUDGET` (see Bounding) caps
+  what one drain spends on values across all its entries. Past that budget, entries render
+  names-only. A value these two caps admit therefore still reaches the agent only if the response has
+  budget left for it.
+- `props` is complete and unconditional. `set` is a subset of it. A property in `props` and absent
+  from `set` is the honest form of *this changed and you must re-read it*. That is exactly the record
   the design carries when it can carry nothing better.
-- **`create` and `delete` carry no `set`.** A create's final value is an entire node spec — arbitrarily
-  large, and useless in pieces to a reader that has never seen the node and must read it whole
-  anyway — and a delete has no value to report at all. This is the same judgement that already drops
-  `props` on a create, applied to the field that would have cost the most.
-- **Within a run, a property's value is last-writer-wins**; across runs the folded view takes the last
-  run that set it (see Runs). Union is right for property *names* and wrong for values: two writes to
+- `create` and `delete` carry no `set`. A create's final value is an entire node spec. That spec
+  is arbitrarily large. It is useless in pieces to a reader that has never seen the node and must read
+  it whole anyway. A delete has no value to report at all. This is the same judgement that already
+  drops `props` on a create. It applies to the field that would have cost the most.
+- Within a run, a property's value is last-writer-wins. Across runs the folded view takes the last
+  run that set it (see Runs). Union is right for property names and wrong for values. Two writes to
   `x` have one final value, and a union of values is not a value.
 
 ### The locator
 
-Each node record carries a best-effort **`pg`** (the page the node is on) and **`fr`** (the ancestor
-that is a direct child of that page, or the node's own id when it is one). Both are computed once, on
-an id's first admission in a flush window, by walking `parent` on the node already in hand — property
-access, not resolution, the same access the reflow closure already relies on — and both are **absent**
-when the walk cannot be performed. A `RemovedNode` has no parent, so **a delete cannot locate
-itself**.
+Each node record carries a best-effort **`pg`** and a best-effort **`fr`**. `pg` is the page the node
+is on. `fr` is the ancestor that is a direct child of that page, or the node's own id when it is one.
+The attributor computes both once, on an id's first admission in a flush window. It walks `parent` on
+the node already in hand. That is property access, not resolution, the same access the reflow closure
+already relies on. Both are absent when the attributor cannot walk `parent`. A `RemovedNode` has no
+parent, so a delete cannot locate itself.
 
-It can still INHERIT one. A delete folds onto whatever the buffer already holds for that id, and the
-collapse carries `pg`/`fr` forward from the earlier run — so a node that was updated in one delivery
-window and deleted in a later one arrives located, and the map can say which frame lost it. What
-decides locatability is therefore not the operation but whether anything was already buffered for
-that id: a node created and deleted with no delivery boundary between them has nothing to inherit,
-because the update is admitted on a node the runtime has already removed and the walk finds no
-parent.
+It can still INHERIT one. A delete folds onto whatever the buffer already holds for that id. The
+collapse carries `pg`/`fr` forward from the earlier run. So a node that was updated in one delivery
+window and deleted in a later one arrives located. The map can say which frame lost it. What decides
+locatability is therefore not the operation. It is whether anything was already buffered for that id.
+A node created and deleted with no delivery boundary between them has nothing to inherit. That is
+because the attributor admits the update on a node the runtime has already removed, and the walk
+finds no parent.
 
 Two ids per record is a real per-record cost under **T4**, and it buys two things. It makes a
-truncated drain able to say *where* the remaining changes are rather than only how many (see
-Bounding), and it makes the standing advice for a large foreign count — re-read the affected region
-rather than consume the list — actionable, where without a locator the agent has no way to name the
-region. Styles are never located: a style has no place in the node tree.
+truncated drain able to say where the remaining changes are, rather than only how many (see
+Bounding). It also makes the standing advice for a large foreign count actionable. That advice is to
+re-read the affected region rather than consume the list. Without a locator the agent has no way to
+name the region. Styles are never located. A style has no place in the node tree.
 
 ## The push frame
 
-Records ride the **`document_changed`** push. The frame's *identity* fields ride in **`meta`**,
-matching the push shape [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] publishes —
-the body is what changed, the headers are who and which connection is speaking:
+Records ride the `document_changed` push. The frame's identity fields ride in `meta`. That matches
+the push shape [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] publishes. The body
+is what changed. The headers are who and which connection is speaking:
 
 ```ts
 // plugin → relay → every other channel member
@@ -513,121 +531,127 @@ the body is what changed, the headers are who and which connection is speaking:
 }
 ```
 
-`packages/shared/src/ws-schemas.ts`'s `metaSchema` is the **enforcing** definition of the meta
-header: the relay parses every frame and re-broadcasts the *parsed* object, so any `meta` field not
-enumerated there is silently stripped before it reaches the server. A field described here that is
-not in `metaSchema` does not exist on the wire. `params` is a free record and is forwarded whole.
+`packages/shared/src/ws-schemas.ts`'s `metaSchema` is the enforcing definition of the meta header.
+The relay parses every frame and re-broadcasts the parsed object. So the relay silently strips any
+`meta` field that `metaSchema` does not enumerate, before that field reaches the server. A field
+described here that is not in `metaSchema` does not exist on the wire. `params` is a free record, and
+the relay forwards it whole.
 
 ### Why attribution rides `params`, not `meta`
 
-`meta` answers *who is speaking and about which connection* — one value per frame. Attribution is
-**per record**: one frame carries the work of every session that wrote inside the flush window, so
-there is no single sender identity to put in a header. This is the same fact request-envelope.md
-states from the other side: a push is unsolicited and broadcast, so it has no frame-level sender.
+`meta` answers *who is speaking and about which connection*. That is one value per frame.
+Attribution is per record. One frame carries the work of every session that wrote inside the flush
+window. So there is no single sender identity to put in a header. This is the same fact
+request-envelope.md states from the other side. A push is unsolicited and broadcast, so it has no
+frame-level sender.
 
-The allow-list makes the choice practical as well as correct. `meta` is enumerated and enforced by
-the relay, so an addition there is a relay change and a stripped field is an invisible failure;
-`params` is forwarded whole, so the plugin and the server can agree on the body without the
-broadcaster having to know what it is carrying. The **body** is what changed and who changed it; the
-**headers** stay the routing envelope.
+The allow-list makes the choice practical as well as correct. The relay enumerates and enforces
+`meta`. So a field added there is a change to the relay, and a stripped field is an invisible
+failure. The relay forwards `params` whole. So the Figma plugin and the server can agree on the body.
+The broadcaster does not have to know what it is carrying. The body is what changed and who changed
+it. The headers stay the routing envelope.
 
-It also keeps the realms as they are. The masks are minted in the **sandbox**, which is where the
-write scope and the events live, so the sandbox assembles `writers[]` at flush and posts the whole
-body across; the UI still stamps only `meta`, and still needs to know nothing about causation — the
-same division that lets it stamp an unsaved file's identity without the sandbox knowing a channel.
+It also keeps the realms as they are. The Figma plugin's sandbox mints the masks. The sandbox holds
+the write scope and the events. So the sandbox assembles `writers[]` at flush and sends the whole
+body to the Figma plugin's UI iframe. The UI iframe still stamps only `meta`, and still needs to know
+nothing about causation. That is the same division that lets it stamp an unsaved file's identity
+without the sandbox knowing a channel.
 
 ### Wire version
 
-`writers[]`, `by`, `rf`, `set`, `pg`, `fr`, `merged` and the one-record-per-**run** rule all change the
-frame the server parses, so the plugin and server adopt them together and the change **bumps the
-MINOR** under
-**B2**
-([[figma-bridge/docs/specs/version-handshake|version-handshake.md]] enumerates the frame changes that
-do). It is a coordinated change, not an optional field bolted on: a peer that ignores the masks does
-not merely lose an enrichment, it keeps its own writes and reports them back to itself as foreign —
-tolerable as a degrade, wrong as a steady state. The handshake refuses a minor skew at the file gate
-before that can settle in, which is why the degrade is a transient rather than a mode.
+`writers[]`, `by`, `rf`, `set`, `pg`, `fr`, `merged` and the one-record-per-run rule all change the
+frame the server parses. So the Figma plugin and the server adopt them together, and the change bumps
+the MINOR under **B2**.
+[[figma-bridge/docs/specs/version-handshake|version-handshake.md]] enumerates the frame changes that
+do. It is a coordinated change, not an optional extra field. A peer that ignores the masks does not
+merely lose an enrichment. It keeps its own writes and reports them back to itself as foreign. That
+is tolerable as a degrade, and wrong as a steady state. The handshake refuses a minor skew at the
+file gate before the degrade can persist. That is why the degrade is a transient rather than a mode.
 
 ### Identity — `meta.fileKey`, and it is the synthKey
 
-`meta.fileKey` carries the **addressable file identity**: `figma.fileKey` when the file is saved,
-and the plugin's **channel** when it is not — the `synthKey` rule the server's file gate, the
-availability listing and the presence hook all apply. Because a never-saved file's channel is known
-only in the plugin's **UI realm**, the frame is built there: the sandbox posts records to the UI, and
-the UI stamps `meta`. The sandbox never needs to know a channel or a connection nonce.
+`meta.fileKey` carries the **addressable file identity**. It is `figma.fileKey` when the file is
+saved. It is the Figma plugin's channel when the file is not saved. That is the `synthKey` rule the
+server's file gate, the availability listing and the presence hook all apply. Because a never-saved
+file's channel is known only in the Figma plugin's UI iframe, the UI iframe builds the frame. The
+sandbox sends records to the UI iframe, and the UI iframe stamps `meta`. The sandbox never needs to
+know a channel or a connection nonce.
 
-`synthKey` is one fact and gets one home: **[[figma-bridge/docs/specs/overview|overview.md]]** defines
-it as part of the addressing model; this spec, plugin-presence and the file gate reference it.
+`synthKey` is one fact and gets one home. [[figma-bridge/docs/specs/overview|overview.md]] defines it
+as part of the addressing model. This spec,
+[[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] and the file gate reference it.
 
-The identity is **not** in `params`, and it is **not** named `fileId`. Every other frame on this wire
-carries file identity in `meta` (**B1** — one envelope, learned once; **B3** — the canonical param
-name is `fileKey` everywhere). A push whose `meta.fileKey` is absent or empty is **dropped** by the
-server, silently — it cannot be routed to a buffer, and inventing a route would violate B3.
+The identity is not in `params`, and it is not named `fileId`. Every other frame on this wire carries
+file identity in `meta` (**B1**, **B3**). **B1** means one envelope, learned once. Under **B3** the
+canonical param name is `fileKey` everywhere. The server silently drops a push whose `meta.fileKey`
+is absent or empty. The server cannot route it to a buffer. Inventing a route would violate B3.
 
 The server's push handler takes `(params, meta)`. The frame shape is part of the versioned wire
-contract, and [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] enumerates the
-changes to it that bump the minor under **B2**. A plugin at a skewed version is refused at the file
-gate with `INCOMPATIBLE` before it can be acted on, so a dropped push from a skewed plugin is not a
-silent degrade — the loud failure precedes it.
+contract. [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] enumerates the changes
+to it that bump the minor under **B2**. The file gate refuses a Figma plugin at a skewed version with
+`INCOMPATIBLE`, before the server can act on it. So a dropped push from a skewed Figma plugin is not
+a silent degrade. The loud failure precedes it.
 
-Addressing by synthKey also aligns the index's staleness key with its build key: the index is built
-and read under the synthKey the agent passes, so identifying the push the same way is what makes an
+Addressing by synthKey also aligns the index's staleness key with its build key. The index is built
+and read under the synthKey the agent passes. So identifying the push the same way is what makes an
 unsaved file's index invalidatable at all.
 
-**A never-saved file's synthKey is per-plugin-session** — a fresh random channel token each time the
-plugin is (re)opened, stable only across reconnects within one plugin session
-([[figma-bridge/docs/specs/overview|overview.md]]). So for an unsaved file a plugin reload presents as
-a **new file** — new `fileKey`, new buffer opened with no baseline — never as a re-join. The epoch and
-opening-flush machinery below therefore carries the reconnect case for **saved** files; for unsaved
-files a reload lands on the same honest answer (no baseline) by a different route, and the previous
-session's buffer and count file are orphaned.
+A never-saved file's synthKey is per-plugin-session. It is a fresh random channel token each time the
+Figma plugin is (re)opened. It is stable only across reconnects within one Figma plugin session
+([[figma-bridge/docs/specs/overview|overview.md]]). So for an unsaved file a Figma plugin reload
+presents as a new file. That new file has a new `fileKey`, and a new buffer opened with no baseline.
+It never presents as a re-join. The epoch and opening-flush machinery below therefore carries the
+reconnect case for saved files. For unsaved files a reload lands on the same honest answer (no
+baseline) by a different route. The previous session's buffer and count file are orphaned.
 
 ### `epoch` — the baseline anchor
 
-`epoch` is the plugin's **connection nonce**. It is published on two paths: the `register` frame —
-so the channel registry holds it and `GET /channels` exposes it as a `ChannelInfo` field
-([[figma-bridge/docs/specs/overview|overview.md]]) — and every push frame's `meta`. Who mints it, in
-which realm, and why it rides both paths is owned by
-[[figma-bridge/docs/specs/request-envelope|request-envelope.md]]. This spec owns **what a mismatch
-means**: a value differing from the one the buffer holds says the plugin restarted, so pushes may
-have been missed and the baseline is `gap`.
+`epoch` is the Figma plugin's **connection nonce**. It rides two paths. The first is the `register`
+frame. So the channel registry holds it, and `GET /channels` reports it as a
+`ChannelInfo` field ([[figma-bridge/docs/specs/overview|overview.md]]). The second is every push
+frame's `meta`. [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] owns who mints it,
+in which realm, and why it rides both paths. This spec owns what a mismatch means. A value that
+differs from the one the buffer holds says the Figma plugin restarted. So pushes may have been
+missed, and the baseline is `gap`.
 
-The registry path is what lets a **late joiner** establish a baseline. The relay does not replay: it
-broadcasts to the members present at send time, and the join path returns only an ack with no
-backlog. The MCP server joins a file's channel lazily, on the agent's first file-addressed call —
-long after the plugin registered — so it can never receive that connection's opening flush. Reading
-the epoch from the registry entry it already fetched to resolve the file gives it a baseline anchor
-with no extra frame and no replay mechanism.
+The registry path is what lets a late joiner establish a baseline. The relay does not replay. It
+broadcasts to the members present at send time. The join path returns only an ack with no backlog.
+The server joins a file's channel lazily, on the agent's first file-addressed call. That call comes
+long after the Figma plugin registered. So the server can never receive that connection's opening
+flush. The server already read the registry entry to resolve the file. Reading the epoch from that
+entry gives it a baseline anchor. That costs no extra frame and no replay mechanism.
 
 ### `seq` — gap detection
 
-`seq` counts push frames on one connection, starting at `0` for the opening flush and incrementing
-by one per frame. The server tracks the last `seq` it saw per `(fileKey, epoch)`. A **gap** — a frame
-whose `seq` exceeds `lastSeq + 1` — means the relay's token bucket dropped a frame, so the server
-marks the baseline `gap`. `seq` restarting at `0` alongside a new `epoch` is a reconnect, not a gap,
-and the epoch change is already handled.
+`seq` counts push frames on one connection. It starts at `0` for the opening flush and increments by
+one per frame. The server tracks the last `seq` it saw per `(fileKey, epoch)`. A **gap** is a frame
+whose `seq` exceeds `lastSeq + 1`. A gap means the relay's token bucket dropped a frame. So the
+server marks the baseline `gap`. `seq` restarting at `0` alongside a new `epoch` is a reconnect, not
+a gap. The epoch change is already handled.
 
-Gap detection is **trailing**: a drop is observable only when a later frame arrives on the same
-epoch. Two residuals remain and are stated in Limitations — a drop of the *last* frame of a burst
-with no successor stays invisible until the next connection event, and accumulator eviction discards
-records at source (reported via `overflow`, never silent).
+Gap detection is trailing. A drop is observable only when a later frame arrives on the same epoch.
+Two residuals remain, and Limitations states both. A drop of the last frame of a burst with no
+successor stays invisible until the next connection event. Accumulator eviction discards records at
+source. The accumulator reports that eviction via `overflow`, never silently.
 
 ### The opening flush
 
-Immediately after a successful `register` the plugin sends **one** `document_changed` frame with
+Immediately after a successful `register` the Figma plugin pushes one `document_changed` frame with
 `changes: []`, `indexStale: false`, `seq: 0` and the fresh `epoch`.
 
-It reaches the members already in the channel, which is exactly the case the registry path cannot
-serve promptly: a server that is **already joined** when the plugin dies, misses edits and
-**reconnects without the user editing again**. Without it that server would keep `state: 'ok'` and
-the block would report a trustworthy `pending_edits: 0` over a baseline with a hole. With it, the
-reconnect itself is the signal. It costs one empty frame per connection, and it is the **only**
-deliberately empty frame: a flush with no admitted records and `indexStale: false` is otherwise
-suppressed.
+It reaches the members already in the channel. That is exactly the case the registry path cannot
+serve promptly. That case is a server that is already joined when the Figma plugin dies. That server
+misses edits, and it reconnects without the user editing again. Without it that server would keep
+`state: 'ok'`. The block would also report a trustworthy `pending_edits: 0` over a baseline with a
+hole.
+With it, the reconnect itself is the signal. It costs one empty frame per connection, and it is the
+only deliberately empty frame. The flusher otherwise suppresses a flush with no admitted records and
+`indexStale: false`.
 
 ## Plugin-side pipeline
 
-Four small pieces, in order. Each is independently testable; none lives inside the command switch.
+Four small pieces, in order. Each piece is independently testable. None of them is inside the
+command switch.
 
 ```mermaid
 flowchart TB
@@ -685,205 +709,209 @@ type WriteScope = {
 }
 ```
 
-**Generations interleave; they do not nest.** Every session's commands funnel through one dispatch
-switch, so a second session's dispatch can open, seal and be evicted inside the lifetime of the
-first's. The scope therefore holds **one ordered ring of writer-tagged generations**, not a ring per
-session, and the refcount that decides when a generation seals is **per writer** — overlapping
-dispatches from *one* writer still share its open generation, the conservative merge a single
-writer's own overlapping dispatches get, but dispatches from different writers never share one.
-Merging across writers would fuse A's ids into B's attribution, which is not a loss of precision but
-a wrong answer.
+Generations interleave. They do not nest. Every session's commands pass through one dispatch switch.
+So a second session's dispatch can open and seal inside the lifetime of the first session's
+dispatch. It can also be evicted there. The scope therefore holds one ordered ring of writer-tagged
+generations, not a ring per session. The refcount that decides when a generation seals is per
+writer. Overlapping dispatches from one writer still share that writer's open generation. That is
+the conservative merge a single writer's own overlapping dispatches get. Dispatches from different
+writers never share one generation. Merging across writers would fuse A's ids into B's attribution.
+That is not a loss of precision but a wrong answer.
 
-**Harvest is generic, and its timing is part of the contract.** `enter` folds the command's params
-into its writer's generation; `exit` folds its return; within a generation the set only grows. The
-walk takes every string under `id` / `ids` / `nodeId` / `nodeIds` / `parentId` / `pageId` / `root` /
-`componentId` / `instanceId` / `results[].id`, at any depth. Its failure mode is a **smaller**
-touched set, so that writer's own records come back to it as foreign: a **false nudge**, not a lost
-edit.
+Harvest is generic, and its timing is part of the contract. `enter` folds the command's params into
+its writer's generation. `exit` folds its return. Within a generation the set only grows. At any
+depth, the walk takes every string under one of these keys. The keys are `id` / `ids` / `nodeId` /
+`nodeIds` / `parentId` / `pageId` / `root` / `componentId` / `instanceId` / `results[].id`. Its
+failure mode is a smaller touched set. So that writer's own records come back to it as foreign. That
+is a false nudge, not a lost edit.
 
-**Creation is claimed, not harvested.** A generic walk cannot recover ids that do not exist when the
-command is dispatched: a tree-building command takes a nested *spec* of nodes-to-be and returns only
-the root, so a hundred-node build would harvest exactly one id and report the other ninety-nine back
-to their author. Every code path that creates a node therefore calls `claim(writer, node)` at
-creation — the tree builder's per-node create, single-node create, SVG import, clone, group,
-duplicate-page, flatten and boolean-op. Those are a small, enumerable set of choke points, and this
-is the one place the design does **not** rely on the generic walk.
+Creation is claimed, not harvested. A generic walk cannot recover ids that do not exist when the
+command is dispatched. A tree-building command takes a nested spec of nodes-to-be and returns only
+the root. So a hundred-node build would harvest exactly one id. It would report the
+other ninety-nine back to their author. Every code path that creates a node therefore calls
+`claim(writer, node)` at creation. Those paths are the tree builder's per-node create, single-node
+create, SVG import, clone, group, duplicate-page, flatten and boolean-op. They are a small,
+enumerable set of choke points. This is the one place the design does not rely on the generic walk.
 
-**The writer is threaded to the claim site, never inferred there.** A claim happens deep inside a
-handler, and the obvious economy — let the scope remember whose dispatch is running — is unsound
-here: dispatches interleave at every `await`, so a node created after a font load or an image fetch
-would be claimed under whichever session dispatched in the meantime. That misattribution is silent
-and lands on the silence side, since the record is then suppressed for a session that did not cause
-it. So the writer is a **parameter of the dispatch**, threaded from the message that carried it in
-exactly the way the B3 target already is, through the same enumerable set of creating paths. The
-cost is a parameter on each of them, paid once.
+The writer is threaded to the claim site, never inferred there. A claim happens deep inside a
+handler. The obvious economy is to let the scope remember whose dispatch is running. That economy is
+unsound here. Dispatches interleave at every `await`. So a node created after a font load or an
+image fetch would be claimed under whichever session dispatched in the meantime. That misattribution
+is silent, and it lands on the silence side, because the record is then suppressed for a session
+that did not cause it. So the writer is a parameter of the dispatch. It is threaded from the message
+that carries it, exactly the way the B3 target already is. It is threaded through the same
+enumerable set of creating paths. The cost is a parameter on each of them, paid once.
 
-**Only a dispatch that can cause an event is harvested.** A pure read mutates nothing and moves no
-navigation, so it emits no `documentchange`, `currentpagechange` or `selectionchange` — there is
-nothing for its membership to suppress, and every id it names is pure reach. That reach is large:
-`search` returns hundreds of ids and an `inspect` of a page root folds that page's entire reflow
-closure. Since membership outlives the command by design (below), a handful of reads would otherwise
-put most of the document into that session's touched set, and its own server would then drop the
-user's real edits wholesale while reporting nothing pending — silence, which is the direction this
-design refuses. Read-only commands therefore open no generation and harvest neither their params nor
-their return; they still refcount, so `inFlight()` is unaffected. Which commands are event-causing is
-a **static** property of each entry in the command switch, not a runtime guess. A command wrongly
-classed read-only leaves its own writes unattributed — a false nudge to its author — so the doubtful
-case is classed event-causing, and a `batch` is always event-causing because its ops may be. A
-session that only ever reads therefore claims nothing and sees everything, which is the right answer
-for an observer.
+Only a dispatch that can cause an event is harvested. A pure read mutates nothing and moves no
+navigation. So Figma fires no `documentchange`, `currentpagechange` or `selectionchange` for it.
+There is nothing for its membership to suppress, and every id it names is pure reach. That reach is
+large. `search` returns hundreds of ids, and an `inspect` of a page root folds that page's entire
+reflow closure. Membership outlives the command by design (below). So a handful of reads would
+otherwise put most of the document into that session's touched set. That session's own server would
+then drop the user's real edits wholesale while it reports nothing pending. That is silence, which
+is the direction this design refuses. Read-only commands therefore open no generation. They harvest
+neither their params nor their return. They still refcount, so `inFlight()` is unaffected. Which
+commands are event-causing is a static property of each entry in the command switch, not a runtime
+guess. A command wrongly classed read-only leaves its own writes unattributed. That is a false nudge
+to its author. So the doubtful case is classed event-causing. A `batch` is always event-causing,
+because its ops may be. A session that only ever reads therefore claims nothing and sees everything.
+That is the right answer for an observer.
 
-**Retention is keyed on the command, not on the clock.** `documentchange` delivery is batched and
-unbounded: the runtime decides when to hand a batch over and can defer one long past the exit of the
-command that caused it (see Design constraints). Membership that expires on a timer therefore fails
-**open** — when a deferred event finally lands, the timer has run out, the agent's own write is
-admitted, and `pending_edits` reports the agent's work back to itself. So every event-causing dispatch
-instead opens a **generation** holding its own touched set, reflow closure and writer, and the scope
-keeps each writer's most recent `RETAINED_COMMANDS` sealed generations. `writersOf()` and
-`reflowWritersOf()` read over the open generations and every retained one, so a deferred event still
-matches the command that caused it: how long its delivery took is not part of the question, only how
-much that writer has done since.
+Retention is keyed on the command, not on the clock. `documentchange` delivery is batched and
+unbounded. The runtime decides when to deliver a batch. It can defer one batch long past the exit of
+the command that caused it (see Design constraints). Membership that expires on a timer therefore
+fails open. A deferred event finally lands after the timer expired. The attributor then admits the
+agent's own write, and `pending_edits` reports the agent's work back to itself. So every
+event-causing dispatch instead opens a **generation**. That generation holds its own touched set,
+its reflow closure and its writer. The scope keeps each writer's most recent `RETAINED_COMMANDS`
+sealed generations. `writersOf()` and `reflowWritersOf()` read over the open generations and every
+retained one. So a deferred event still matches the command that caused it. The question is not how
+long its delivery took. The question is only how much that writer has done since.
 
-**A generation is sealed at `exit`, not at `enter`.** Commands that await (font load, image fetch)
-mutate seconds after entry, so a generation must keep absorbing harvests and claims until its dispatch
-settles. `exit` is the first moment the command can no longer touch anything: it is where the set
-stops **growing**, not where it starts expiring.
+A generation is sealed at `exit`, not at `enter`. Commands that await a font load or an image fetch
+mutate seconds after entry. So a generation must keep absorbing harvests and claims until its
+dispatch settles. `exit` is the first moment the command can no longer touch anything. It is where
+the set stops growing, not where it starts expiring.
 
-A generation therefore seals at the earlier of its dispatch settling and `MAX_DISPATCH_MS` after it
-opened — the second sized above the slowest command that honestly finishes, so a forced seal means a
-wedge and not a slow font load. That clause is not a refinement. A dispatch that never settles — a
-promise waiting on a font, an image or an API that never resolves — would leave its generation open
-indefinitely, and an open generation is neither counted out nor released: it would grow without bound
-while every later command merged into it, and `inFlight()` would stay true for the rest of the
-session, suppressing every page and selection record. Sealing on age degrades that to a leak, which
-is the direction the rest of the design already accepts. The forced seal also clears the refcount. A
-harvest that then arrives with no open generation — a `claim`, or the late `exit` of a force-sealed
-dispatch — opens a fresh generation and folds into it, so a genuinely slow command that does return
-is still harvested, into a younger generation that is retained longer than its own would have been.
-That is the conservative side.
+A generation therefore seals at the earlier of two moments: its dispatch settling, and
+`MAX_DISPATCH_MS` after it opened. The second is sized above the slowest command that honestly
+finishes. So a forced seal means a wedge and not a slow font load. That clause is not a refinement.
+A dispatch that never settles is a promise waiting for a font, an image or an API that never
+resolves. It would leave its generation open indefinitely. Nothing evicts an open generation and
+nothing releases it. It would grow without bound while every later command merged into it.
+`inFlight()` would stay true for the rest of the session, and it would suppress every page and
+selection record. Sealing on age degrades that to a leak, which is the direction the rest of the
+design already accepts. The forced seal also clears the refcount. A harvest that then arrives with
+no open generation opens a fresh generation and folds into it. Such a harvest is a `claim`, or the
+late `exit` of a force-sealed dispatch. So a genuinely slow command that does return is still
+harvested, into a younger generation. That generation is retained longer than its own would have
+been. That is the conservative side.
 
-**`batch` is refcounted, not re-entered.** A batch re-dispatches N ops through the same switch under
-the **same writer**; the outermost `enter` owns the generation and the touched set accumulates across
-all N ops into it. The same refcount absorbs that writer's overlapping dispatches — they share the
-generation that is open, which is conservative: a shared generation is retained as long as the later
-command's would be. Another writer's dispatch arriving mid-batch opens its own generation and shares
-nothing.
+`batch` is refcounted, not re-entered. A batch re-dispatches N ops through the same switch under the
+same writer. The outermost `enter` owns the generation, and the touched set accumulates across all N
+ops into it. The same refcount absorbs that writer's overlapping dispatches. They share the
+generation that is open, which is conservative. A shared generation is retained as long as the later
+command's would be. Another writer's dispatch that arrives mid-batch opens its own generation and
+shares nothing.
 
-**Three bounds, and they do different jobs.** A generation is a set of ids, so retention held forever
-would grow without limit; reach that never lets go would eventually claim everything the agent ever
-touched; and a plugin that outlives many sessions would accumulate a retained set per session. One
-bound answers each, and **all three are scoped to the writer**:
+Three bounds, and they do different jobs. A generation is a set of ids. So retention held forever
+would grow without limit. Reach that never releases would eventually claim everything the agent ever
+touched. A Figma plugin that outlives many sessions would accumulate a retained set per session. One
+bound answers each, and all three are scoped to the writer:
 
-- **`RETAINED_COMMANDS`** — opening a writer's generation evicts that **writer's** oldest sealed one
-  beyond this count. It is what covers a deferred event, because it advances only when *that writer*
-  dispatches: an event that lands long after its own command still finds it, as long as its own
+- **`RETAINED_COMMANDS`**: opening a writer's generation evicts that writer's oldest sealed one
+  beyond this count. It is what covers a deferred event, because it advances only when that writer
+  dispatches. An event that lands long after its own command still finds it, as long as its own
   session has not dispatched past it.
-- **`RETENTION_CEILING_MS`** — when a writer has entered no dispatch for this long, **that writer's**
-  sealed generations are evicted at once. It is keyed on **idle time since that writer's last
-  dispatch**, not on a generation's own age: while a session keeps working none of its generations is
-  released and `RETAINED_COMMANDS` alone decides, and once it stops, its whole retained set lets go
-  together. It is evaluated **on read** — an idle plugin dispatches nothing, so there is nothing to
-  wake up, and the attributor is the only reader.
-- **`RETAINED_WRITERS`** — the number of writers that may hold a retained set at once. A writer
-  beyond it evicts the **whole** set of the writer that has been idle longest, never part of one:
-  half-evicting a writer's ring would silently shorten its reach on somebody else's activity, which
-  is the coupling this scoping exists to remove. It is a backstop, not a working bound — the ceiling
+- **`RETENTION_CEILING_MS`**: when a writer has entered no dispatch for this long, that writer's
+  sealed generations are evicted at once. It is keyed on idle time since that writer's last
+  dispatch, not on a generation's own age. While a session keeps working, none of its generations is
+  released, and `RETAINED_COMMANDS` alone decides. Once that session stops, the ceiling releases
+  that session's whole retained set together. It is evaluated on read. An idle Figma plugin
+  dispatches nothing, so there is nothing to wake. The attributor is the only reader.
+- **`RETAINED_WRITERS`**: the number of writers that may hold a retained set at once. A writer
+  beyond it evicts the whole set of the writer that has been idle longest, never part of one. A
+  half-evicted ring would silently shorten that writer's reach on somebody else's activity. That is
+  the coupling this scoping exists to remove. It is a backstop, not a working bound. The ceiling
   releases an idle session's set long before a file plausibly carries this many concurrently active
   ones.
 
-**The memory bound is the product, and it is a constant.** `RETAINED_COMMANDS × RETAINED_WRITERS`
-caps the generations the scope holds however many sessions are on the file, so per-writer scoping
-costs a known multiple rather than unbounded growth. That is what makes writer-scoping affordable,
-and it is the reason to prefer it: **a shared ring would hand one session control of another's
-correctness.** Under a global ring a peer issuing a burst of single-node updates spends the ring in
-its own dispatches, and a quieter session's generations are evicted after a handful of commands it
-did not issue — so that session's own deferred events return to it as foreign, at a rate its peer
-sets. That is not the occasional false nudge the design accepts; it is the **systematic** leak it
-rules out by name, a count that is never zero and therefore carries no signal. Hand-over is
-session-scoped for the mirror-image reason: another session's activity is no evidence that the first
-has handed over, and a global ceiling would let a busy session hold an idle one's claims open while
-the user refines its abandoned nodes. The residual coupling that survives is `RETAINED_WRITERS`, and
-it is far weaker: it takes more concurrently active sessions than the cap, not merely a fast one, and
-it costs the longest-idle writer its retained set — a **false nudge** to a session that has stopped
-working, the accepted direction.
+The memory bound is the product, and it is a constant. `RETAINED_COMMANDS × RETAINED_WRITERS` caps
+the generations the scope holds, however many sessions are on the file. So per-writer scoping costs
+a known multiple rather than unbounded growth. That is what makes writer-scoping affordable, and it
+is the reason to prefer it. A shared ring would give one session control of another session's
+correctness. Under a global ring a peer that issues a burst of single-node updates spends the ring
+in its own dispatches. A quieter session's generations are evicted after a handful of commands it
+did not issue. So that session's own deferred events return to it as foreign, at a rate its peer
+sets. That is not the occasional false nudge the design accepts. It is the systematic leak the
+design excludes by name, a count that is never zero and therefore carries no signal. Hand-over is
+session-scoped for the mirror-image reason. Another session's activity is no evidence of the first
+session's hand-over. A global ceiling would let a busy session hold an idle session's claims open
+while the user refines its abandoned nodes. The residual coupling that survives is
+`RETAINED_WRITERS`, and it is far weaker. It takes more concurrently active sessions than the cap,
+not merely a fast one. It costs the longest-idle writer its retained set. That is a false nudge to a
+session that has stopped working, the accepted direction.
 
-The ceiling exists for **hand-over**. Without it, an agent that builds a screen and stops goes on
-claiming nodes it touched twenty commands ago while the user refines them, and those refinements are
-dropped in silence *for that agent* — the same class of failure the feed exists to prevent, reached
-from the other side, and reached on the normal working pattern rather than an exotic one. Keying it
-on idle time rather than on a generation's age is what keeps `RETAINED_COMMANDS` meaningful: an agent
-round-trips through a model between calls, so under an age-based ceiling a *working* agent's older
-generations would expire mid-task and the count bound would never bind at all, collapsing the design
-into a wall-clock window wearing a larger constant.
+The ceiling exists for **hand-over**. Without it, an agent that builds a screen and stops continues
+to claim nodes it touched twenty commands ago while the user refines them. Those refinements are
+dropped in silence for that agent. That is the same class of failure the change feed exists to
+prevent, reached from the other side. It is also reached on the normal working pattern rather than
+on an exotic one. Keying it on idle time rather than on a generation's age is what keeps
+`RETAINED_COMMANDS` meaningful. An agent takes a round trip through a model between calls. So under
+an age-based ceiling a working agent's older generations would expire mid-task, and the count bound
+would never bind at all. That would collapse the design into a wall-clock window with a larger
+constant.
 
-The count and the ceiling are sized against the same question — how much can happen between a command
-and the delivery of its events — and both trade the two failures against each other **gradually**,
-never at a cliff. Sized low, retention lets go before a deferred batch lands and the agent's own
-writes come back as user edits; sized high, more of the user's work on nodes the agent touched is
-dropped in silence. Each degradation grows in proportion to how far the sizing is out.
+The count and the ceiling are sized against the same question. That question is how much can happen
+between a command and the delivery of its events. Both trade the two failures against each other
+gradually, never at a cliff. Sized low, retention releases before a deferred batch lands, and the
+agent's own writes come back as user edits. Sized high, more of the user's work on nodes the agent
+touched is dropped in silence. Each degradation grows in proportion to how far the sizing is out.
 
 The silence residual is a property of one reader, not of the file. A generation suppresses only for
-**its own writer**, so a user edit lost to retention is lost to the session that claimed the node and
-not to a session whose masks are clear of it — though where two sessions' reflow closures overlap it
-can be lost to both (see Limitations). The sizing question is the same one either way; the failure it
-sizes is narrower.
+its own writer. So a user edit lost to retention is lost to the session that claimed the node. It is
+not lost to a session whose masks are clear of it. But where two sessions' reflow closures overlap
+it can be lost to both (see Limitations). The sizing question is the same one either way. The
+failure it sizes is narrower.
 
-`RETAINED_COMMANDS` counts **dispatches, not work**, and that count is uneven: fifty single-node
-updates spend fifty generations where one `batch` of fifty ops spends one. It is sized in tens of
-commands — above the largest burst an agent issues while one of its earlier events is still
-undelivered — and reads, which open no generation, do not spend it at all. Because the ring is that
-writer's own, a peer's dispatch rate does not spend it either. `RETENTION_CEILING_MS` is sized in
-minutes: above the seconds-scale deferral the runtime is known to permit (see Design constraints),
-and above the pause an agent takes between commands, so ordinary thinking time never releases
-retention mid-task. `RETAINED_WRITERS` is sized in single digits — above the number of agent sessions
-a single file plausibly carries at once.
+`RETAINED_COMMANDS` counts dispatches, not work, and that count is uneven. Fifty single-node updates
+spend fifty generations where one `batch` of fifty ops spends one. It is sized in tens of commands,
+above the largest burst an agent issues while one of its earlier events is still undelivered. Reads
+open no generation, and they do not spend it at all. Because the ring is that writer's own, a peer's
+dispatch rate does not spend it either. `RETENTION_CEILING_MS` is sized in minutes. It sits above
+the seconds-scale deferral the runtime is known to permit (see Design constraints). It also sits
+above the pause an agent takes between commands, so ordinary thinking time never releases retention
+mid-task. `RETAINED_WRITERS` is sized in single digits, above the number of agent sessions a single
+file plausibly carries at once.
 
-**The bounds are not sized toward over-reporting.** Everywhere the attributor is merely *unsure*, an
-admitted record the agent caused is an occasional false nudge. A leak here would be systematic —
-every command reporting itself back — and a count that is never zero carries no signal at all. So both
-bounds are sized generously and the residual is accepted on the silence side, where it is disclosed
-in Limitations. Eviction itself is silent of necessity: the events it would leak have not arrived, so
-there is nothing to flag.
+The bounds are not sized toward over-reporting. Everywhere the attributor is merely unsure, an
+admitted record the agent caused is an occasional false nudge. A leak here would be systematic,
+every command reporting itself back. A count that is never zero carries no signal at all. So both
+bounds are sized generously, and the residual is accepted on the silence side. Limitations discloses
+it there. Eviction itself is silent of necessity. The events it would leak have not arrived, so
+there is nothing to report.
 
-The ceiling's own weakness, stated: it is a wall-clock bound, and a batch deferred past it is admitted
-exactly as any time-bounded rule would admit it. The difference from a rule that is the *only* thing
-separating the agent's writes from the user's is margin, not kind — such a rule must be tight, so
-every millisecond of slack is a leak, while a ceiling that merely has to let go once dispatching stops
-can sit well above the deferral the runtime is known to permit. That margin is not unlimited: the
+The ceiling's own weakness, stated: it is a wall-clock bound. A batch deferred past it is admitted
+exactly as any time-bounded rule would admit it. The difference from a rule that is the only thing
+separating the agent's writes from the user's is margin, not kind. Such a rule must be tight, so
+every millisecond of slack is a leak. A ceiling that merely has to release once dispatching stops
+can sit well above the deferral the runtime is known to permit. That margin is not unlimited. The
 same constant sets how long a user's post-hand-over edits stay invisible, so it cannot simply be
-raised. No upper bound on delivery is established (see Design constraints), so this is a margin, not
+raised. No upper bound on delivery is established (see Design constraints). So this is a margin, not
 a proof.
 
-**Eviction is not driven by delivery confirmation.** Evicting a generation the moment its events were
-known to have arrived would turn both bounds into rarely-hit backstops. Nothing on the wire can carry
-that confirmation. The events retention suppresses are precisely the ones that never become records,
-so neither a frame nor a drain can report their arrival; Figma marks no end of a command's batch, so
-even an observed arrival could not be told apart from the first of several still to come, and evicting
-on a partial arrival is the fail-open case again under a new trigger; and the plugin broadcasts to
-every member of the channel, so one consumer's drain speaks for that consumer, never for the file.
-Keying a plugin-side rule on a server-side event would additionally make attribution's correctness
-depend on the lossy broadcast channel whose unreliability this design exists to answer.
+Eviction is not driven by delivery confirmation. Evicting a generation the moment its events were
+known to have arrived would turn both bounds into rarely-hit backstops. Nothing on the wire can
+carry that confirmation. The events retention suppresses are precisely the ones that never become
+records. So neither a frame nor a drain can report their arrival. Figma marks no end of a command's
+batch. So even an observed arrival could not be separated from the first of several still to come.
+Evicting on a partial arrival is the fail-open case again under a new trigger. The relay also
+broadcasts the push to every member of the channel. So one consumer's drain speaks for that
+consumer, never for the file. Keying a plugin-side rule on a server-side event would additionally
+make attribution's correctness depend on the lossy broadcast channel. This design exists to answer
+that channel's unreliability.
 
-The attributor does observe every event itself, plugin-side, which is a signal the wire never
-sees — if `documentchange` batches were handed over in the order their commands ran, an event for an
-id claimed *only* by generation M would prove every older generation had finished delivering. The
-design does not rest on that. Batch ordering is not a documented property of the runtime, and ids
-recur across generations (an agent updates the same node repeatedly), so an arriving event rarely
-belongs to exactly one generation. A rule built on it would evict early whenever either assumption
+The attributor does observe every event itself, plugin-side, which is a signal the wire never sees.
+Suppose the runtime delivered `documentchange` batches in the order their commands ran. An event for
+an id claimed only by generation M would then prove every older generation had finished delivering.
+The design does not rest on that. Batch ordering is not a documented property of the runtime, and
+ids recur across generations. An agent updates the same node repeatedly. So an arriving event rarely
+matches exactly one generation. A rule built on it would evict early whenever either assumption
 failed, which is the leak the bounds are sized to avoid.
 
-**The reflow closure is captured eagerly and structurally.** It is computed when an id enters the open
-generation's touched set — at `enter` for named ids, at `claim` for created ones — never lazily when
-a record arrives. Two reasons, both fatal to a lazy lookup: a node the command **deleted** can no
-longer be resolved, and deletion inside auto-layout is the largest reflow producer there is; and the
-`documentchange` handler is synchronous while the node-resolution API this codebase uses is async, so
-a lazy resolve inside the attributor would have to use the deprecated synchronous variant and would
-silently pin the plugin manifest to non-dynamic-page document access.
+The reflow closure is captured eagerly and structurally. It is computed when an id enters the open
+generation's touched set. That is at `enter` for named ids, and at `claim` for created ones. It is
+never computed lazily when a record arrives. Two reasons, both fatal to a lazy lookup. First, a node
+the command deleted can no longer be resolved, and deletion inside auto-layout is the largest source
+of reflow there is. Second, the `documentchange` handler is synchronous while the node-resolution
+API this codebase uses is async. So a lazy resolve inside the attributor would have to use the
+deprecated synchronous variant. It would silently pin the Figma plugin's manifest to
+non-dynamic-page document access.
 
-The closure is the set of nodes whose geometry an agent write can move without naming them.
-Hugging governs whether the **frame** resizes, not whether its **children** reflow: an auto-layout
-frame re-lays its children whether or not it hugs, so a fixed-size stack still moves every sibling
-after the one that changed.
+The closure is the set of nodes whose geometry an agent write can move without naming them. Hugging
+governs whether the frame resizes, not whether its children reflow. An auto-layout frame re-lays its
+children whether or not it hugs. So a fixed-size stack still moves every sibling after the one that
+changed.
 
 ```
 reflow(id) =
@@ -893,17 +921,19 @@ reflow(id) =
       children(A), plus A itself when A HUGS along the axis its child can grow }
 ```
 
-**A page and the document have an empty closure.** Neither has geometry of its own, so naming one
-moves nothing — but `descendants()` of a page is every node on it, and of the document every node in
-the file. Since a page id enters a writer's touched set legitimately (`set_current_page` names it,
-`duplicate_page` claims one, `create_node` takes it as a parent), the general formula would put the
-whole page into the closure and subtract `CASCADE_PROPS` from every record on it. The closure exists
-for nodes an agent write can move *without naming*; a container with no layout moves nothing.
+A page and the document have an empty closure. Neither has geometry of its own, so naming one moves
+nothing. But `descendants()` of a page is every node on it, and `descendants()` of the document is
+every node in the file. A page id enters a writer's touched set legitimately. `set_current_page`
+names it, `duplicate_page` claims one, and `create_node` takes it as a parent. So the general
+formula would put the whole page into the closure. It would subtract `CASCADE_PROPS` from every
+record on it. The closure exists for nodes an agent write can move without naming them. A container
+with no layout moves nothing.
 
-The walk **stops at the first ancestor that cannot resize** — a fixed-size frame absorbs the change,
-so its own siblings cannot move, though its children already have. This is narrower than "all ancestors and their children" (which on a
-page-root write would swallow every top-level frame) and wider than "siblings and direct children"
-(which misses the nested hug chains that design-system-first construction makes the common shape).
+The walk stops at the first ancestor that cannot resize. A fixed-size frame absorbs the change, so
+its own siblings cannot move. But its children have already moved. This is narrower than "all
+ancestors and their children", which on a page-root write would hold every top-level frame. It is
+wider than "siblings and direct children", which leaves uncovered the nested hug chains that
+design-system-first construction makes the common shape.
 
 ### 2. `SelfWriteAttributor` — the attribution rule
 
@@ -921,14 +951,13 @@ type SelfWriteAttributor = {
 }
 ```
 
-It **attributes**; it does not filter self-writes. The name is the behaviour: the plugin's job here
-is to say who caused each change, and the drop that decision feeds belongs to the consumer, once
-each, at ingest.
+It attributes. It does not filter self-writes. The name is the behaviour. The Figma plugin's job
+here is to say who caused each change. The consumer owns the drop that decision feeds, once each, at
+ingest.
 
-Node and style records carry an id and are stamped by **membership** — nothing else; the context
-slots carry no mutation and have their own rule below. A style record is matched on its **key**, not
-on the raw id the event carries (see Design constraints); node ids are matched exactly and never by
-prefix.
+Node and style records carry an id, and membership alone stamps them. The context slots carry no
+mutation, and they have their own rule below. A style record is matched on its key, not on the raw
+id the event carries (see Design constraints). Node ids are matched exactly and never by prefix.
 
 | Membership of the record's id | Stamp |
 |---|---|
@@ -936,82 +965,81 @@ prefix.
 | in writer W's reflow closure | add W to `rf` |
 | in neither, for every writer | no mask — the record is unattributed and everyone keeps it |
 
-A record can carry both stamps and can name several writers in each; the two are read independently.
-**No record is dropped on attribution here.** A change the feed does not represent still yields
-`null`, and `admitContext` still suppresses a context slot while a dispatch is in flight; what does
-not happen here is a drop because of *who* caused it. **That drop belongs to the server** (see
-Subtraction at ingest), for the reason the Attribution section states: one frame serves every
+A record can carry both stamps, and it can name several writers in each. The two are read
+independently. No record is dropped on attribution here. A change the change feed does not represent
+still returns `null`. `admitContext` still suppresses a context slot while a dispatch is in flight.
+What does not happen here is a drop because of who caused it. The server owns that drop (see
+Subtraction at ingest), for the reason the Attribution section states. One frame serves every
 session, so a drop taken here is a drop taken for readers whose answer is different.
 
 - **`CASCADE_PROPS`** is the geometry a re-flow moves on a node the agent did not name: `x`, `y`,
   `width`, `height`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `rotation`,
   `relativeTransform`. All are real `NodeChangeProperty` values. `name`, `parent`, `fills`,
-  `characters` and everything else are **not** cascade properties — a user renaming a node the agent
-  re-flowed must survive. The set is defined here because the closure is computed here; it is
-  *applied* at ingest.
-- **A writer in `by` loses the whole record**, with no per-property attribution. Computing
+  `characters` and everything else are not cascade properties. A user's rename of a node the agent
+  re-flowed must survive. The set is defined here because the closure is computed here. It is
+  applied at ingest.
+- A writer in `by` loses the whole record, with no per-property attribution. Computing
   "which Figma property names did this command set" would require a table from every tool's
-  expression-object params to `NodeChangeProperty` names — enormous, drift-prone, and defeated by
-  T8's grammar (one atom sets many properties). It is the same refusal that makes per-prop
+  expression-object params to `NodeChangeProperty` names. Such a table is enormous and drift-prone.
+  T8's grammar defeats it. One atom sets many properties. It is the same refusal that makes per-prop
   attribution impossible between two writers.
-- **Context slots are decided per slot, and only the `page` slot can ride retention.**
-  `admitContext(rec)` drops a record that describes a navigation some dispatch is causing: either
-  slot while **any** writer has a dispatch in flight. The `page` slot is not dropped beyond that — it
-  carries an id, so it is stamped like any other record and the session that navigated discards its
+- Context slots are decided per slot, and only the `page` slot can ride retention.
+  `admitContext(rec)` drops a record that describes a navigation some dispatch is causing. It drops
+  either slot while any writer has a dispatch in flight. The `page` slot is not dropped beyond that.
+  It carries an id, so it is stamped like any other record. The session that navigated discards its
   own at ingest, while the others learn that the page changed under them. Without attribution the
-  agent's own page switch would return as "the user just switched page" (a **T7** violation), and
-  because delivery is deferred it would return that way long after the command exited, which is why
+  agent's own page switch would return as "the user just switched page" (a **T7** violation).
+  Because delivery is deferred, it would return that way long after the command exited. That is why
   the page slot rides membership rather than the in-flight flag alone. A `select` record cannot ride
-  membership: it carries **no id**, and its `ids` are the *current selection* rather than an
-  identity, so testing them against a touched set would drop the user's selection of the very nodes
-  the agent just built — the most likely thing a user selects, and exactly what the slot exists to
-  report. So a selection change surfaces to everyone, including the session that caused it, whenever
-  it arrives after its command. Both slots are latest-wins *context*, never mutations, and never
-  count toward `pending_edits`, so the cost is a wrong hint, never a wrong count; with more sessions
-  on the file the in-flight window is open more often, so the slots are suppressed more often too.
-  Both are disclosed in Limitations.
+  membership. It carries no id, and its `ids` are the current selection rather than an identity. So
+  testing them against a touched set would drop the user's selection of the very nodes the agent
+  just built. That selection is the most likely thing a user selects, and exactly what the slot
+  exists to report. So a selection change reaches everyone, including the session that caused it,
+  whenever it arrives after its command. Both slots are latest-wins context, never mutations, and
+  they never count toward `pending_edits`. So the cost is a wrong hint, never a wrong count. With
+  more sessions on the file the in-flight window is open more often, so the slots are suppressed
+  more often too. Both are disclosed in Limitations.
 
-**The fail direction, stated exactly.** Everywhere the attributor is uncertain *whether a given
-writer touched a node*, it leaves that writer out of the mask, and the record is kept by that
-session — over-reporting, never silence. It trades that away deliberately in two places, both
-disclosed in Limitations. The reflow mask: a user's own move or resize of a node inside a writer's
-reflow closure, while the command that captured that closure is still retained, is indistinguishable
-at source from the cascade and is dropped **for that writer** — not a case the design can resolve
-without before/after values it does not have. And retention's reach: a node a session touched stays
-claimed for as long as its generation is retained, so a user edit landing on it in that span is
-dropped for that session too. Both are the price of source-side attribution, both are bounded by how
-long a generation lives rather than left open-ended, and both cost the readers that hold the bit —
-one, or the several whose reflow closures overlap on that node — rather than every reader on the
-file.
+**The fail direction, stated exactly.** Everywhere the attributor is uncertain whether a given
+writer touched a node, it omits that writer from the mask, and that session keeps the record. That
+is over-reporting, never silence. It trades that direction deliberately in two places, both
+disclosed in Limitations. The first is the reflow mask. A user's own move or resize of a node
+inside a writer's reflow closure is indistinguishable at source from the cascade. That holds while
+the command that captured that closure is still retained. Such a record is dropped for that writer.
+The design cannot decide that case without before/after values it does not have. The second is
+retention's reach. A node a session touched stays claimed for as long as its generation is retained.
+So a user edit landing on it in that span is dropped for that session too. Both are the price of
+source-side attribution. Both are bounded by how long a generation lives, rather than left
+open-ended. Both cost the readers that hold the bit, rather than every reader on the file. Those
+readers are one reader, or the several whose reflow closures overlap on that node.
 
-**Membership is asked at event time and answered from what is retained then.** The `documentchange`
-handler is synchronous and performs no node lookups (see Design constraints); it asks only which
-writers hold the record's id at the moment the event surfaces. Nothing in that question refers to
-when the event was *delivered*, which is what makes an arbitrarily deferred batch decidable at all:
-the answer moves as commands are dispatched, not as an event's delivery is delayed. The one thing
-elapsed time alone changes is the ceiling, which releases a writer's retained set once that writer
-stops dispatching.
+Membership is asked at event time and answered from what is retained then. The `documentchange`
+handler is synchronous and resolves no ids (see Design constraints). It asks only which writers hold
+the record's id at the moment the event arrives. Nothing in that question refers to when the event
+was delivered. That is what makes an arbitrarily deferred batch decidable at all. The answer moves
+as commands are dispatched, not as an event's delivery is delayed. The one thing elapsed time alone
+changes is the ceiling, which releases a writer's retained set once that writer stops dispatching.
 
-**The attributor stamps names; the masks are minted at the flush.** A bit index is meaningful only
-against a table, and the table is a property of a *frame*: `writers[]` holds the sessions named by
-the records in that flush. It cannot exist while records are being admitted — the `documentchange`
-handler runs one event at a time, `FLUSH_DEBOUNCE_MS` before the frame is assembled, and a writer
-first appearing late in the window would renumber bits already stamped. So `admit` returns writer
-**names** (`AttributedRecord`), the accumulator folds names, and the flusher assigns indices once,
-over the drained batch, in a stable order.
+The attributor stamps names. The masks are minted at the flush. A bit index is meaningful only
+against a table, and the table is a property of a frame. `writers[]` holds the sessions named by the
+records in that flush. It cannot exist while records are being admitted. The `documentchange`
+handler runs one event at a time, `FLUSH_DEBOUNCE_MS` before the frame is assembled. A writer first
+appearing late in the window would renumber bits already stamped. So `admit` returns writer names
+(`AttributedRecord`). The accumulator folds names. The flusher assigns indices once, over the
+drained batch, in a stable order.
 
-That is also what gives `WRITERS_CAP` its meaning: it bounds the distinct writers named **in one
-flush window**, not the sessions a plugin has ever seen. A frame is a few hundred milliseconds of
-document activity, so reaching the cap takes that many sessions writing *concurrently* — the mask is
-an integer, so the cap sits below the platform's safe bitwise width, an order above the number of
-agents a single file plausibly carries. A writer beyond the cap contributes no bit, so its records go
-out unattributed and are kept by everyone including itself: over-reporting, on the safe side, and
-never a wrong drop. Under the run model it costs one thing more than a drop would have: an
-unattributed record resolves to the **empty** writer key, so that writer's work merges into an
-adjacent user run instead of opening its own — a run boundary is lost and `src` reads as the user
-rather than as an agent. Still over-reporting, now also a mislabel, and stated in Limitations.
-Minting per frame is what keeps both a per-flush accident rather than a state the connection can
-settle into.
+That is also what gives `WRITERS_CAP` its meaning. It bounds the distinct writers named in one flush
+window, not the sessions a Figma plugin has ever seen. A frame is a few hundred milliseconds of
+document activity. So reaching the cap takes that many sessions writing concurrently. The mask is an
+integer, so the cap sits below the platform's safe bitwise width. The cap sits an order above the
+number of agents a single file plausibly carries. A writer beyond the cap contributes no bit. So its
+records leave unattributed, and everyone keeps them, itself included. That is over-reporting, on the
+safe side, and never a wrong drop. Under the run model it costs one thing more than a drop would
+have. An unattributed record resolves to the empty writer key. So that writer's work merges into an
+adjacent user run instead of opening its own. A run boundary is lost, and `src` reads as the user
+rather than as an agent. That is still over-reporting, now also a mislabel, and stated in
+Limitations. Minting per frame is what keeps both a per-flush accident rather than a state the
+connection can reach.
 
 ### 3. `ChangeAccumulator` — folds immediately, evicts loudly
 
@@ -1038,80 +1066,83 @@ type ChangeAccumulator = {
 }
 ```
 
-Every event folds in immediately; the timer only decides *when to flush*, never *what to keep*. The
-accumulator is not lossless in the limit: under `ACCUM_CAP` pressure it applies the **same
-order-before-changes escalation the server buffer does**, less the shadow stage it holds no shadows
-for — first merging runs, then, once every entry is a single run, evicting the oldest distinct id and
-setting `overflow` on the next frame, which the server treats as a broken baseline. A plugin-side loss
-is reported, never silent.
+Every event folds immediately. The timer only decides when to flush, never what to keep. The
+accumulator is not lossless in the limit. Under `ACCUM_CAP` pressure it applies the same
+order-before-changes escalation the server buffer does, less the shadow stage it holds no shadows
+for. It first merges runs. Then, once every entry is a single run, it evicts the oldest distinct id
+and sets `overflow` on the next frame. The server treats `overflow` as a broken baseline. A
+plugin-side loss is reported, never silent.
 
-**The escalation matters more here than it does server-side**, which is why it is not left out as a
-simplification. A server-side eviction arms `gap` on the buffer that took it; `overflow` arms `gap` on
-**every** consumer of the file at once, the builder included. So the cheap stage is worth taking twice
-over: a flush window that is run-heavy and id-light is exactly the shape that merging resolves for
-free, and spending an id there would oblige a full re-read from every session on the file to buy back
-ordering nobody asked for.
+The escalation matters more here than it does server-side, which is why the design does not omit it
+as a simplification. A server-side eviction arms `gap` on the buffer that took it. `overflow` arms
+`gap` on every consumer of the file at once, the builder included. So the cheap stage is doubly
+worth taking. A flush window that is run-heavy and id-light is exactly the shape that merging
+handles for free. Spending an id there would oblige a full re-read from every session on the file,
+to recover ordering nobody asked for.
 
-**Attribution folds with the record, within a run.** The maps are keyed by id and each entry holds
-that id's runs, so two changes by the **same** writer set to one node inside one flush window become
-one run, its `props` the union of theirs and its `set` the later value per property. A change by a
-**different** writer set opens a new run instead of merging: the union that is right for one writer's
-`props` would, across writers, fuse two causes into one entry and destroy the order that says which of
-them left the node as it is. Union is still what happens to the writer sets of a record that folds
-into an existing run — a set that lost a writer would send that writer its own work back.
+Attribution folds with the record, within a run. The maps are keyed by id, and each entry holds that
+id's runs. So two changes by the same writer set to one node inside one flush window become one run.
+That run's `props` is the union of theirs, and its `set` is the later value per property. A change
+by a different writer set opens a new run instead of merging. The union that is right for one
+writer's `props` would, across writers, fuse two causes into one entry. It would destroy the order
+that says which of them left the node as it is. Union is still what happens to the writer sets of a
+record that folds into an existing run. A set that lost a writer would send that writer its own work
+back.
 
 Because the maps are id-keyed, carrying the agent's own records costs a run per distinct node rather
-than an entry per raw event. What it changes is who spends `ACCUM_CAP`: the agent's own building as
-well as the user's editing. **`ACCUM_CAP` bounds runs**, not ids, a run being the unit that costs
-memory — so `runCount()` is the quantity the cap is tested against, and `size()` serves only its last
-stage. Two bounds act on runs, and only one of them is global: an id exceeding `RUNS_PER_ID_CAP`
-merges its two oldest runs (see The run cap), and global `ACCUM_CAP` pressure merges runs on the ids
-holding the most of them, oldest first, flagging each survivor `merged`. Both lose order and no
-change, so neither sets `overflow`. Only when every entry is a single run and the cap is still
-exceeded does the accumulator evict the oldest **distinct id**, which does. The cap cannot be sized to
-accommodate a build, because build size has no bound — a tree spec is arbitrarily large and a `batch`
-can chain several inside one window — so it stays a **memory** bound, and a build that reaches its
-last stage takes the `overflow` arm and breaks every consumer's baseline, the builder's included (see
-Limitations).
+than an entry per raw event. What it changes is who spends `ACCUM_CAP`. The agent's own building
+spends it as well as the user's editing. `ACCUM_CAP` bounds runs, not ids, a run being the unit that
+costs memory. So `runCount()` is the quantity the cap is tested against, and `size()` serves only
+its last stage. Two bounds act on runs, and only one of them is global. An id exceeding
+`RUNS_PER_ID_CAP` merges its two oldest runs (see The run cap). Global `ACCUM_CAP` pressure merges
+runs on the ids holding the most of them, oldest first, and it marks each survivor `merged`. Both
+lose order and no change, so neither sets `overflow`. The accumulator evicts the oldest distinct id
+only when every entry is a single run and the cap is still exceeded. That eviction does set
+`overflow`. The cap cannot be sized to accommodate a build, because build size has no bound. A tree
+spec is arbitrarily large, and a `batch` can chain several inside one window. So it stays a memory
+bound. A build that reaches its last stage takes the `overflow` arm and breaks every consumer's
+baseline, the builder's included (see Limitations).
 
 ### 4. Flusher — emission policy
 
 - **Trailing debounce (`FLUSH_DEBOUNCE_MS`) with a max-wait ceiling (`FLUSH_MAX_WAIT_MS`).** The
   ceiling is what makes a continuous ten-second drag flush periodically instead of never. Both are
-  tuning, traded against staleness; the **invariant** is that no record is dropped by the timer.
-- **A flush with no admitted records and `indexStale: false` is suppressed**; the opening flush is
-  the sole deliberate empty frame.
-- **Feed frames are NOT exempt from the relay's token bucket** (50 frames/s, burst 100, silently
-  dropped), and the reason the bucket must not be widened for them is the same reason the status
-  stream *is* exempted: the bucket is **per socket**, and the plugin's **command replies** leave on
-  that same socket. Dropping a status frame is harmless; dropping a paired command reply hangs the
-  caller. So the feed must never spend budget a reply needs. The invariant is enforced at source: the
-  accumulator plus `FLUSH_MAX_WAIT_MS` bound the feed to roughly one frame per flush window per file,
-  and the flusher additionally caps itself at `FEED_FRAMES_PER_SEC` — an order below the bucket's
-  refill — folding any excess back into the accumulator rather than dropping it. If measured peak
-  frame rate ever approaches the bucket, the answer is a longer `FLUSH_MAX_WAIT_MS`, never an
-  exemption. Carrying the agent's own writes changes *when* that cap binds rather than what it
-  protects: a file whose only writer is the agent emits a frame per flush window for the length of a
-  build, where an eliding design would emit none, so `FEED_FRAMES_PER_SEC` is a bound that actually
-  engages during a build. The excess it refuses folds back into the accumulator, so the ceiling is
-  paid in records per frame, and the budget a reply needs stays intact.
-- **The flusher mints `writers[]` and the masks.** It takes the drained batch, collects the writer
-  names it carries into a stable-ordered table, and rewrites each record's name sets as integer `by`
-  / `rf` masks over it. This is the one place the two representations meet, and it is the only place
-  that can be: the table is a property of the frame (see The attributor stamps names).
-- **Collapse has one owner and one subordinate, and one part of it is not discretionary.** The
-  **server's** collapse is authoritative — it defines the net effect the agent reads, and it applies
-  the **same algebra** as the plugin's, so the two can never disagree; a plugin that collapsed
-  differently would be a bug, not a variant. What is an *optimisation* is the plugin's folding of
-  repeated events into one record: it reduces frame size and frame count and nothing downstream
-  depends on it having happened. What is **authoritative at source** is the run boundary. The server
-  can only fold what the frame carries, so a boundary lost in the plugin cannot be recovered
-  downstream — a plugin that merged across a writer change would destroy history the server has no
-  way to reconstruct. Frame economy is discretionary; the break at a writer change is not.
+  tuning, traded against staleness. The invariant is that the timer drops no record.
+- The flusher suppresses a flush with no admitted records and `indexStale: false`. The opening flush
+  is the sole deliberate empty frame.
+- The change feed's frames are NOT exempt from the relay's token bucket (50 frames/s, burst 100,
+  silently dropped). The bucket must not be widened for them, for the same reason the status stream
+  is exempted. The bucket is per socket, and the Figma plugin's command replies leave on that same
+  socket. Dropping a status frame is harmless. Dropping a paired command reply hangs the caller. So
+  the change feed must never spend budget a reply needs. The invariant is enforced at source. The
+  accumulator plus `FLUSH_MAX_WAIT_MS` bound the change feed to roughly one frame per flush window
+  per file. The flusher additionally caps itself at `FEED_FRAMES_PER_SEC`, an order below the
+  bucket's refill. It folds any excess back into the accumulator rather than dropping it. If
+  measured peak frame rate ever approaches the bucket, the answer is a longer `FLUSH_MAX_WAIT_MS`,
+  never an exemption. Carrying the agent's own writes changes when that cap binds rather than what
+  it protects. On a file whose only writer is the agent, the Figma plugin pushes a frame per flush
+  window for the length of a build. An eliding design would push none. So `FEED_FRAMES_PER_SEC` is a
+  bound that actually engages during a build. The excess it refuses folds back into the accumulator.
+  So the ceiling is paid in records per frame, and the budget a reply needs stays intact.
+- The flusher mints `writers[]` and the masks. It takes the drained batch. It collects the writer
+  names that batch carries into a stable-ordered table. It rewrites each record's name sets as
+  integer `by` / `rf` masks over that table. This is the one place the two representations meet. It
+  is also the only place where they can meet. The table is a property of the frame (see The
+  attributor stamps names).
+- Collapse has one owner and one subordinate, and one part of it is not discretionary. The server's
+  collapse is authoritative. It defines the net effect the agent reads, and it applies the same
+  algebra as the Figma plugin's. So the two can never disagree. A Figma plugin that collapsed
+  differently would be a bug, not a variant. The Figma plugin's folding of repeated events into one
+  record is an optimisation. It reduces frame size and frame count, and nothing downstream depends
+  on it having happened. The run boundary is authoritative at source. The server can only fold what
+  the frame carries. So a boundary lost in the Figma plugin cannot be recovered downstream. A
+  Figma plugin that merged across a writer change would destroy history the server has no way to
+  reconstruct. Frame economy is discretionary. The break at a writer change is not discretionary.
 
 ## Server buffer model
 
-Per `fileKey`, held in the **MCP server's memory** (not the plugin, not the relay).
+The server holds one buffer per `fileKey` in its own memory. The Figma plugin does not hold it. The
+relay does not hold it.
 
 ```ts
 type WriterKey = string        // the run's foreign writers, canonically ordered and joined;
@@ -1159,37 +1190,37 @@ type FileBuffer = {
 }
 ```
 
-`pendingCount` counts the entries **holding at least one foreign run**, across both maps. **Shadow
-entries never count** — they record what this session itself did, and a count that rose on the agent's
-own writing would be the exact signal this design subtracts at ingest to avoid. **Context slots never
-count**
-either — a selection or page push must not inflate the number, or the block would nudge on pure
-navigation and claim edits when nothing was edited (**T7/T4**).
+`pendingCount` counts the entries that hold at least one foreign run, across both maps. Shadow
+entries never count. They record what this session itself did. A count that rose on the agent's own
+writing would be the exact signal this design subtracts at ingest to avoid. Context slots never count
+either. A selection or page push must not inflate the number. Otherwise the block would nudge on pure
+navigation, and it would claim edits when nothing was edited (**T7/T4**).
 
-`pendingCount` counts **distinct changed things, not actions, and not runs**. Collapse means forty
-drags of one node render as `1`, and so does a node the user moved, an agent restyled and the user
-moved again — three runs, one changed thing. Every surface that shows it says so.
+`pendingCount` counts distinct changed things, not actions, and not runs. Collapse means forty drags
+of one node render as `1`. A node the user moved, an agent restyled and the user moved again renders
+as `1` too. That is three runs and one changed thing. Every surface that reports it says so.
 
-**Why per-server, not per-plugin:** the buffer belongs to the *consumer*. The plugin pushes one
-change; the relay **broadcasts** it to every other channel member; each session's server buffers and
-drains **independently**. Both topologies then work for free — *one session, many files* (one buffer
-per `fileKey`), and *many sessions, one file* (each server holds its own buffer fed by the broadcast,
-so one session's drain never empties another's view). A plugin-side buffer would be one shared thing
-with a drain race. Attribution makes that split load-bearing rather than merely convenient: the
-buffer is where a record stops being *a change* and becomes *a change relative to a reader*.
+**Why per-server, not per-plugin:** the consumer owns the buffer. The Figma plugin pushes one
+change. The relay broadcasts it to every other channel member. Each session's server buffers and
+drains independently. Both topologies then work for free: *one session, many files*, with one buffer
+per `fileKey`, and *many sessions, one file*. Under the second, each server holds its own buffer, fed
+by the broadcast. So one session's drain never empties another's view. A plugin-side buffer would be
+one shared thing with a drain race. Attribution makes that split load-bearing rather than merely
+convenient. The buffer is where a record stops being a change and becomes a change relative to a
+reader.
 
 ### Runs — the collapse breaks at a writer change
 
-Collapsing an id to its net effect answers *what is it now* and destroys *how it got there*, and the
-second question is not optional. An agent that set `x = 10`, and drains a record saying `x = 20`,
-cannot tell **its write landed and was superseded** from **its write never landed**: identical
-evidence, opposite conclusions, and the wrong reading is the likelier one, because the record names
-the very property the agent just wrote. Pure final-state collapse makes *who caused this value* a
-question with no answer, on exactly the nodes an agent is working on.
+Collapsing an id to its net effect answers *what is it now* and destroys *how it got there*. The
+second question is not optional. An agent set `x = 10`. It then drains a record saying `x = 20`. It
+cannot tell whether its write landed and was superseded, or whether its write never landed. The
+evidence is identical and the conclusions are opposite. The wrong reading is the likelier one,
+because the record names the very property the agent just wrote. Pure final-state collapse makes
+*who caused this value* a question with no answer, on exactly the nodes an agent is working on.
 
 So the buffer holds, per id, an ordered list of **runs**. A run is one writer's unbroken stretch of
-work on that id: continuous changes by the same writer collapse into it, and a change by a different
-writer **breaks** it and opens the next.
+work on that id. Continuous changes by the same writer collapse into it. A change by a different
+writer breaks it and opens the next.
 
 ```mermaid
 flowchart TB
@@ -1208,58 +1239,58 @@ flowchart TB
     EV --> RU
 ```
 
-Three runs is what a **third** session's buffer holds. In the agent's own buffer the middle run is
-this session's work and carries no payload, but it still occupies its place — the boundary is what the
-fold reads, so erasing it would let the two user runs become one and put a value's last writer on the
-wrong side of the agent's own (see `mine`).
+Three runs is what a third session's buffer holds. In the agent's own buffer the middle run is this
+session's work and carries no payload. But it still occupies its place. The boundary is what the fold
+reads. So erasing it would let the two user runs become one. It would also put a value's last writer
+on the wrong side of the agent's own (see `mine`).
 
 Three properties make this affordable and correct:
 
-- **Runs are per id, never global.** A writer change on one node must not shatter the collapse on
-  every other node: a co-agent writing one node while the user drags another would otherwise turn a
+- Runs are per id, never global. A writer change on one node must not shatter the collapse on
+  every other node. Otherwise a co-agent writing one node while the user drags another would turn a
   forty-tick drag into forty runs. The run boundary is a property of the id's own history.
 - **Within a run, last-writer-wins per property.** That is what keeps a forty-tick drag at one entry
-  with one final value, and it is the only merge that is meaningful for a *value*: two writes to `x`
-  have one final `x`. Property **names** still merge by union, so a rename inside the same run is not
+  with one final value. It is also the only merge that is meaningful for a value. Two writes to `x`
+  have one final `x`. Property names still merge by union, so a rename inside the same run is not
   lost behind a later move.
-- **The break is decided on the writer, not on time.** Two writers alternating inside one flush window
-  produce two runs; one writer working for ten minutes produces one. Elapsed time is not evidence of
+- The break is decided on the writer, not on time. Two writers alternating inside one flush window
+  open two runs. One writer working for ten minutes opens one. Elapsed time is not evidence of
   causation and does not enter the rule.
 
-**The run key is the surviving `by` set**, resolved at ingest into a buffer-local `WriterKey` and
-never emitted. Two runs merge only if their keys are **equal** as sets: `{A}` and `{A,B}` are
-different writers of the same node, and the empty key — the user, or a cause the attributor could not
-resolve — is different from both. Session ids stay inside the process; what leaves it is `src`, the
-one bit the agent can act on.
+The run key is the surviving `by` set. The server resolves it at ingest into a buffer-local
+`WriterKey`. The server never returns it. Two runs merge only if their keys are equal as sets. `{A}`
+and `{A,B}` are different writers of the same node. The empty key is different from both. That empty
+key is the user, or a cause the attributor could not resolve. Session ids stay inside the process.
+What leaves it is `src`, the one bit the agent can act on.
 
-**A boundary the frame carried is not the buffer's to discard.** The rule that binds the plugin binds
-the server for the same reason: the frame is the only evidence of the order, so two runs the plugin
-separated must stay separate through ingest, whatever the buffer does with the records between them.
-This is what forces the session's *own* records to leave a run behind rather than vanish — dropping
-them outright would let the two foreign runs that surrounded them become adjacent and merge, fusing a
-history the plugin had correctly split (see `mine`).
+A boundary the frame carried is not the buffer's to discard. The rule that binds the Figma plugin
+binds the server for the same reason. The frame is the only evidence of the order. So two runs the
+Figma plugin separated must stay separate through ingest. That holds whatever the buffer does with
+the records between them. This is what forces the session's own records to leave a run behind rather
+than vanish. Dropping them outright would let the two foreign runs that surrounded them become
+adjacent and merge. That merge would fuse a history the Figma plugin had correctly split (see
+`mine`).
 
-**The run cap.** A pathological alternation — a user dragging a node an agent keeps restyling — would
-grow one id's history without limit, so an id holds at most `RUNS_PER_ID_CAP` runs. The cap governs
-**both layers** — the plugin accumulator's map and the server buffer — because the same alternation
-reaches both. Beyond it the **two oldest foreign runs that are immediately adjacent merge**: their
-`props` union, their `set` takes the later value per property, their keys union, and the survivor is
-flagged `merged`. A self run is never merged away and is never merged *across* — adjacency admits
-nothing between the two runs, self runs included — because its whole purpose is to hold a position,
-and two foreign runs fused over it would put a property's last writer on the wrong side of this
-session's own. This loses **order between two foreign runs and nothing else** — no change, no
-property, no value — so it never arms `gap`, and it degrades an id
-smoothly back toward the pure-collapse answer, oldest history first, which is the part a reader is
-least likely to be asking about. The flag surfaces only in the runs view, where the loss is visible;
-the folded view is unaffected by construction.
+**The run cap.** A pathological alternation would grow one id's history without limit. That
+alternation is a user dragging a node an agent keeps restyling. So an id holds at most
+`RUNS_PER_ID_CAP` runs. The cap governs both layers, the Figma plugin's accumulator map and the
+server buffer, because the same alternation reaches both. Beyond it the two oldest foreign runs that
+are immediately adjacent merge. The survivor's `props` is the union of theirs. Its `set` takes the
+later value per property. Its key is the union of their keys. The survivor carries `merged`. A self
+run is never merged away, and never merged across, because its whole purpose is to hold a position.
+Adjacency admits nothing between the two runs, self runs included. Two foreign runs fused over it
+would put a property's last writer on the wrong side of this session's own. This loses order between
+two foreign runs and nothing else. It loses no change, no property and no value. So it never arms
+`gap`. It degrades an id smoothly back toward the pure-collapse answer, oldest history first. That is
+the part a reader is least likely to be asking about. Only the runs view reports the flag, and the
+loss is visible there. The folded view is unaffected by construction.
 
 ### Subtraction at ingest — each consumer drops its own
 
-Every arriving record is resolved against **this server's own writer** —
-`sessionIdentity.current() ?? '_unattributed'`, the same value the count mirror keys its file on —
-by looking that writer up in the frame's `writers[]` table to get its bit. A server whose writer is
-absent from the table holds no bit and subtracts nothing, which is the correct answer: it caused
-none of this frame.
+The server's own writer is `sessionIdentity.current() ?? '_unattributed'`, the same value the count
+mirror keys its file on. For every arriving record the server resolves that writer to its bit
+through the frame's `writers[]` table. A server whose writer is absent from the table holds no bit
+and subtracts nothing. That is the correct answer. It caused none of this frame.
 
 | This server's bit | Node `create` / `delete` | Node `update` (`PROPERTY_CHANGE`) | style records | `page` slot |
 |---|---|---|---|---|
@@ -1268,135 +1299,139 @@ none of this frame.
 | in `rf` only, `by` empty | keep | **subtract** `CASCADE_PROPS` from `props[]` and the matching keys from `set`; the subtracted names go to a self run; drop the run if nothing survives | keep | n/a — a page's closure is empty |
 | in neither | keep | keep | keep | keep — replaces the slot |
 
-A kept record folds into the id's last run when its `WriterKey` matches, and opens a new one when it
-does not — and a self run's key matches nothing, so a foreign record arriving after one always opens a
-new run. A **dropped** record is not reported as a change to anyone, but it does not vanish: what it
-touched is appended to the id's history as a **self run**, position and all (below). Dropping a run's
-whole `props` by cascade subtraction removes **the run**, not the entry — the earlier runs of that id
-are untouched, and the subtracted names still land in a self run at that position.
+A kept record folds into the id's last run when its `WriterKey` matches. It opens a new run when the
+key does not match. A self run's key matches nothing. So a foreign record arriving after one always
+opens a new run. The server never reports a dropped record as a change to anyone. But the record does
+not vanish. The buffer appends what it touched to the id's history as a self run, position and all
+(below). Dropping a run's whole `props` by cascade subtraction removes the run, not the entry. The
+earlier runs of that id are untouched. The subtracted names still land in a self run at that
+position.
 
-The **`select` slot** appears in no row: it carries no id and therefore neither mask (see The change
-record), so it is always kept and always replaces the slot. Both slots have their masks **stripped as
-they are stored**, which is what makes the drain's records mask-free by construction rather than by a
-later filter.
+The `select` slot appears in no row. It carries no id and therefore neither mask (see The change
+record). So the server always keeps it. It always replaces the slot. The server strips both slots'
+masks as it stores them. That is what makes the drain's records mask-free by construction rather than
+by a later filter.
 
 Read one session at a time, this is the same rule a lone session sees. Four things follow, and each
 is a deliberate consequence rather than a side effect:
 
 - **Subtraction, not whole-record drop, still.** `PropertyChange.properties` is an array, and one
-  batch can carry another party's cascade *and* a rename on the same node. Dropping the whole record
+  batch can carry another party's cascade and a rename on the same node. Dropping the whole record
   on a partial match silently loses the rename. Subtracting the matched names and keeping the
-  remainder is strictly more honest and costs nothing — and it is evaluated against **this reader's**
-  closure, so it cannot discard a cascade that is news to somebody else.
-- **A cascade is noise to its causer and news to a session that did not cause it.** A node moved by
+  remainder is strictly more honest, and it costs nothing. The server evaluates it against this
+  reader's closure. So it cannot discard a cascade that is news to somebody else.
+- A cascade is noise to its causer and news to a session that did not cause it. A node moved by
   A's reflow reaches B as a plain geometry `update` whenever B's bit is in neither mask. B's snapshot
-  of that node's position has genuinely gone stale, so telling B is right; telling A would be
-  reporting A's work back to A. Where B's own closure also contains the node the news is lost to B as
-  well, which is the overlap residual in Limitations.
-- **An explicit write by somebody else outranks a cascade explanation.** Reflow closures overlap:
-  two sessions working in one auto-layout parent each hold every child of it in `rf`, so a node A
+  of that node's position has genuinely gone stale. So telling B is right. Telling A would report
+  A's work back to A. Where B's own closure also holds the node, the news is lost to B as well. That
+  is the overlap residual in Limitations.
+- An explicit write by somebody else outranks a cascade explanation. Reflow closures overlap. Two
+  sessions working in one auto-layout parent each hold every child of it in `rf`. So a node A
   deliberately resized carries B's `rf` bit as well. If B subtracted there it would lose a named
-  write to a cascade it merely *could* have caused — silence, on the most natural shape of
-  multi-agent work. So a reader subtracts only when it is the sole available explanation: its bit in
-  `rf` and **no other writer in `by`**. The design's fail direction applied to the cell where two
-  writers meet, and it costs nothing but the extra test.
-- **Ingest is where the drop is cheap, and what it leaves behind is a position and names.** The
-  dropped record never becomes a *foreign* run, so `pendingCount`, the count mirror and everything the
-  drain reports as a change still only ever see foreign work. What it leaves is a **self run** holding
-  the names it touched — no values, no `type`, no `props`, nothing that renders — so a session's own
-  build costs its own buffer a set of short strings per node it touched rather than a history of it.
-  The position is not an extravagance: it is the difference between a fold that can say *your write
-  was superseded* and one that says it when the opposite is true.
+  write to a cascade it merely could have caused. That is silence, on the most natural shape of
+  multi-agent work. So a reader subtracts only when it is the sole available explanation. That is
+  its bit in `rf` and no other writer in `by`. The design's fail direction applied to the cell where
+  two writers meet, and it costs nothing but the extra test.
+- Ingest is where the drop is cheap, and what it leaves behind is a position and names. The
+  dropped record never becomes a foreign run. So `pendingCount`, the count mirror and everything the
+  drain reports as a change still only ever see foreign work. What it leaves is a self run holding
+  the names it touched. That run carries no values, no `type`, no `props` and nothing that renders.
+  So a session's own build costs its own buffer a set of short strings per node it touched, rather
+  than a history of it. The position is not an extravagance. It is the difference between a fold
+  that can say *your write was superseded* and one that says it when the opposite is true.
 
 ### `mine` — the evidence that a write landed
 
-Subtracting a session's own writes is what makes the feed answer *what changed that I did not cause*.
-It is also what would make the superseded-versus-never-landed question unanswerable, since the
-evidence a reader needs about its own write is precisely what the subtraction throws away. So the
-drop leaves a residue **in place**: for every record it discards as this session's own, the buffer
-appends a **self run** to that id's history holding the record's changed property names — or the
-literal `create` / `delete` / `style_create` / `style_delete` for a structural op. The entry's
-**`mine`** is the union of those names across its self runs, and it is what the drain carries.
+Subtracting a session's own writes is what makes the change feed answer *what changed that I did not
+cause*. It is also what would make the superseded-versus-never-landed question unanswerable. That is
+because the subtraction throws away precisely the evidence a reader needs about its own write. So the
+drop leaves a residue in place. For every record it discards as this session's own, the buffer
+appends a **self run** to that id's history. The self run holds the record's changed property names.
+For a structural op it holds the literal `create` / `delete` / `style_create` / `style_delete`
+instead. The entry's **`mine`** is the union of those names across its self runs, and it is what the
+drain carries.
 
-The residue is a run and not a side-set because **the question is about order**, and a set has none.
-A session that wrote `x` after the user did is current on `x`; a session that wrote it before is
-superseded on `x`; the names involved are identical and only the position tells the two apart. A
-side-set would answer the second case and get the first exactly backwards — reporting the user's
-older value as current and calling this session's live write superseded — which is a worse failure
-than the ambiguity the run model exists to remove.
+The residue is a run and not a side-set because the question is about order, and a set has none.
+A session that wrote `x` after the user did is current on `x`. A session that wrote it before is
+superseded on `x`. The names involved are identical, and only the position tells the two apart. A
+side-set would answer the second case and get the first exactly backwards. It would report the
+user's older value as current. It would call this session's live write superseded. That is a worse
+failure than the ambiguity the run model exists to remove.
 
-- **It is proof of landing, not of intent.** `mine` is built from `documentchange` records, which the
-  runtime emits only for changes it actually applied. A property in `mine` therefore says *this
-  session's write to it reached the document*, which a record of the command dispatched could not
-  say. That is the whole value of deriving it here rather than from the tool call.
-- **The folded projection is the collapse algebra, then a suppression.** The foreign runs fold left to
+- It is proof of landing, not of intent. The buffer builds `mine` from `documentchange` records. The
+  runtime fires those only for changes it actually applied. A property in `mine` therefore says *this
+  session's write to it reached the document*. A record of the command dispatched could not say that.
+  That is the whole value of deriving it here rather than from the tool call.
+- The folded projection is the collapse algebra, then a suppression. The foreign runs fold left to
   right under the across-boundary table exactly as they would with no self run present. What the self
-  runs then decide is which of that result still reaches the reader, and they decide it on **position**
+  runs then decide is which of that result still reaches the reader. They decide it on position
   alone.
-- **Per property: the last run that carried it wins.** If the last run carrying `p` is **foreign**, `p`
-  stays in `props`, `set[p]` keeps the folded value, and `p` in `mine` then means this session's
-  earlier write to `p` landed and was **superseded** — the worked failure, answered. If the last run
-  carrying `p` is **this session's**, `p` is dropped from `props` and `set` entirely: this session's
-  own value is the current one, there is no foreign change to report on `p`, and reporting a stale
+- Per property, the last run that carried it wins. If the last run carrying `p` is foreign, `p`
+  stays in `props` and `set[p]` keeps the folded value. `p` in `mine` then means this session's
+  earlier write to `p` landed and was superseded. That is the worked failure, answered. If the last
+  run carrying `p` is this session's, `p` is dropped from `props` and `set` entirely. This session's
+  own value is the current one. There is no foreign change to report on `p`. Reporting a stale
   foreign value for it would be the bug.
-- **Existence is one dimension for the whole id, decided the same way.** If the last run whose op is
-  `create` or `delete` is **this session's**, the id's existence is not news to the reader and the
-  folded `op` degrades to `update`, carrying whatever properties survive the rule above. Otherwise the
-  table's answer stands — and a folded `create` or `delete` carries no `props` and no `set`, as it
+- Existence is one dimension for the whole id, decided the same way. If the last run whose op is
+  `create` or `delete` is this session's, the id's existence is not news to the reader. The folded
+  `op` then degrades to `update`, and carries whatever properties survive the rule above. Otherwise
+  the table's answer stands. A folded `create` or `delete` carries no `props` and no `set`, as it
   never does.
-- **The folded `mine` carries only what the record reports on** — the names it shares with `props`,
-  plus any structural literal it holds. A property in `mine` that no foreign run overwrote raises no
-  question, so naming it would spend tokens to say nothing (**T4**); the structural literals stay
-  unconditionally, because they are what pairs with `op`. The runs view is unnarrowed: each self run
-  carries the names it caused.
-- **An entry with nothing left to report becomes a shadow.** When the suppression has degraded the
-  folded `op` to `update` and left no property standing, the entry's runs are dropped and its `mine`
-  is kept. That is not a special case but the same rule reaching zero: the reader's own work is current
-  on everything the entry held, so there is no change relative to it. `pendingCount` falls with it.
-- **Absence is not a negative.** `mine` missing a property means the buffer holds no evidence, which
-  is *usually* "the write never landed" and is *sometimes* eviction, overflow, or a write that
+- The folded `mine` carries only what the record reports on. That is the names it shares with
+  `props`, plus any structural literal it holds. A property in `mine` that no foreign run overwrote
+  raises no question. So naming it would spend tokens to say nothing (**T4**). The structural
+  literals stay unconditionally, because they are what pairs with `op`. The runs view is unnarrowed.
+  Each self run carries the names it caused.
+- An entry with nothing left to report becomes a shadow. When the suppression has degraded the
+  folded `op` to `update`, and left no property standing, the entry's runs are dropped. Its `mine`
+  is kept. That is not a special case but the same rule reaching zero. The reader's own work is
+  current on everything the entry held, so there is no change relative to it. `pendingCount` falls
+  with it.
+- Absence is not a negative. `mine` missing a property means the buffer holds no evidence. That
+  absence is usually "the write never landed". It is sometimes eviction, overflow, or a write that
   predates this buffer. It is evidence in one direction only, and Limitations says so.
-- **Cascade names are included, undistinguished.** A property subtracted from a run because it sits in
-  this session's reflow closure enters the self run like any other: the claim *this session caused
-  this property's value here* is true whether the session named the property or merely re-flowed the
-  node. Splitting the two would cost a field to answer a question with no different action behind it
-  (**T4**).
-- **Vocabularies do not collide.** No `NodeChangeProperty` or `StyleChangeProperty` is named `create`
+- Cascade names are included, undistinguished. The server subtracts a property from a run because
+  this session's reflow closure holds it. That property enters the self run like any other. The claim
+  *this session caused this property's value here* is true whether the session named the property or
+  merely re-flowed the node. Splitting the two would cost a field to answer a question with no
+  different action behind it (**T4**).
+- Vocabularies do not collide. No `NodeChangeProperty` or `StyleChangeProperty` has the name `create`
   or `delete`, so one flat list carries both ops and property names without ambiguity.
 
-**A shadow entry is an entry with `mine` and no foreign runs.** It is invisible to `pendingCount`, to
-the count mirror and to `changes[]` — it exists only to answer a later foreign change on the same id.
-It **survives a drain**, because it is not a change and draining it would consume the answer while the
-question is still open; it is bounded, and released first, by `BUFFER_CAP` (see Bounding).
+A shadow entry is an entry with `mine` and no foreign runs. It is invisible to `pendingCount`, to
+the count mirror and to `changes[]`. It exists only to answer a later foreign change on the same id.
+It survives a drain, because it is not a change. Draining it would consume the answer while the
+question is still open. `BUFFER_CAP` bounds it, and releases it first (see Bounding).
 
-**`src` labels the residue.** A run whose `WriterKey` is non-empty was caused by another session; an
-empty key means the user, or something the attributor could not resolve. The drain renders that as
-`src: 'agent'` and nothing finer: another session's id is an opaque value the reader cannot act on,
-and expanding it per record would spend wire on a distinction without a decision behind it (**T4**).
-`src` is therefore **derived** from the key at drain time rather than stored, which is what keeps the
-key private and the label cheap.
+`src` labels the residue. Another session caused a run whose `WriterKey` is non-empty. An empty key
+means the user, or something the attributor could not resolve. The drain renders that as
+`src: 'agent'` and nothing finer. Another session's id is an opaque value the reader cannot act on.
+Expanding it per record would spend wire on a distinction without a decision behind it (**T4**). The
+drain therefore derives `src` from the key at drain time, rather than storing it. That is what keeps
+the key private and the label cheap.
 
-**On the folded view `src` is conjunctive**, present only when **every** foreign run that contributed
-to the record carried it — self runs contribute nothing to the record and nothing to the label, so
-they neither set it nor clear it. Values fold last-writer-wins because a property has one final value;
-the label does not, because it drives care rather than content, and a record that read `src: 'agent'`
-while the user had also edited the node would under-warn on the one axis this design refuses to
-under-warn on. So a node touched by both another agent and the user reads as unlabelled, degrading
-toward *the user may have done this*. The cost is real and bounded: a foreign agent's write can be
-reported without its label whenever a user edit shares the record. A reader that needs the per-run
-answer asks for `detail: 'runs'`, where each run carries its own `src` and the alternation — including
-this session's own place in it — is visible.
+On the folded view `src` is conjunctive. It is present only when every foreign run that contributed
+to the record carried it. Self runs contribute nothing to the record and nothing to the label. So
+they neither set it nor clear it. Values fold last-writer-wins because a property has one final
+value. The label does not, because it drives care rather than content. A record that read
+`src: 'agent'` while the user had also edited the node would under-warn on the one axis this design
+refuses to under-warn on. So a node touched by both another agent and the user reads as unlabelled.
+It degrades toward *the user may have done this*. The cost is real and bounded. The drain can report
+a foreign agent's write without its label whenever a user edit shares the record. A reader that needs
+the per-run answer asks for `detail: 'runs'`. Each run there carries its own `src`, and the
+alternation is visible. That alternation includes this session's own place in it.
 
 ### Collapse algebra — total, and it takes the writer as an argument
 
-Applied per id, in both the plugin accumulator and the server buffer. The arriving record's writer
-decides **which** table applies: matching the last run's writer folds under the within-run table;
-differing from it opens a new run, and the tables below say what a **fold across** those runs then
-produces when the drain projects them down. Both tables are over **foreign** runs; a self run is not
-an operand — it takes its place in the order and then decides, per property and once for existence,
-which foreign runs still reach the reader (see `mine`).
+Both the Figma plugin's accumulator and the server buffer apply this algebra per id. The arriving
+record's writer decides which table applies. A record whose writer matches the last run's writer
+folds under the within-run table. A record whose writer differs from it opens a new run. The tables
+below say the result of a fold across those runs, when the drain projects them down. Both tables
+are over foreign runs. A self run is not an operand. It takes its place in the order. It then
+decides, per property and once for existence, which foreign runs still reach the reader (see
+`mine`).
 
-**Within a run** — rows are the run already held, columns the arriving record:
+Within a run, rows are the run already held, and columns are the arriving record:
 
 | held ↓ / arriving → | `create` | `update` | `delete` |
 |---|---|---|---|
@@ -1405,8 +1440,8 @@ which foreign runs still reach the reader (see `mine`).
 | `update` | `create` (props, set dropped) | **`update`, props = UNION, set = LATEST per property** | `delete` (props, set, name dropped) |
 | `delete` | **`create`** (undo/redo restores the same id) | `update` (props, set = arriving) | `delete` |
 
-**Across a run boundary** — the folded projection, applied left to right over the id's runs. It is the
-same table with **one cell amended**, and the amendment is the whole reason the writer is an argument:
+Across a run boundary, the folded projection applies left to right over the id's runs. It is the
+same table with one cell amended. The amendment is the whole reason the writer is an argument:
 
 | earlier run ↓ / later run → | `create` | `update` | `delete` |
 |---|---|---|---|
@@ -1414,68 +1449,71 @@ same table with **one cell amended**, and the amendment is the whole reason the 
 | `update` | `create` (props, set dropped) | `update`, props = UNION, set = LATEST per property | `delete` (props, set, name dropped) |
 | `delete` | `create` | `update` (props, set = later run's) | `delete` |
 
-- **`create → delete` cancels within a run and never across one.** Under one writer inside one
-  unbroken stretch, a node that appeared and vanished is a node no reader can have seen, and the
+- `create → delete` cancels within a run and never across one. Under one writer inside one
+  unbroken stretch, a node that appeared and vanished is a node no reader can have seen. The
   cancel is the economy that keeps a transient scaffold out of everyone's buffer. Across a writer
-  change the same cancel is a lie by omission: one party created the node, another destroyed it, and
-  the party whose work was undone learns nothing. It is also unsafe in general — a reader can have
-  read the node in between, so an id it holds would be silently gone — and the run boundary is what
+  change the same cancel is a lie by omission. One party created the node, another destroyed it, and
+  the party whose work was undone learns nothing. It is also unsafe in general. A reader can have
+  read the node in between, so an id it holds would be silently gone. The run boundary is what
   makes the safe answer cheap to detect. Cancelling only inside a run pays for it with an occasional
-  `delete` on an id the reader never knew, which it ignores: over-reporting, the accepted direction.
-- **An entry that loses its last foreign run does not become nothing.** Cancelling the only foreign
-  run leaves the entry holding just its self runs and their `mine` — a shadow, still able to explain a
-  later foreign change on the same id — and the entry is removed outright only when there is no `mine`
-  to keep. `pendingCount` falls either way, since a shadow was never counted.
-- **The creator is told through the order, not through the table.** When this session created the
-  node, its own `create` became a self run and the last existence-changing run is another writer's
-  `delete`; the drained record is `op: 'delete'` with `mine: ['create']`, which says *the node you
-  built has been deleted* in one record. The mirror case reads out of the same rule and reads
-  differently: when another session created the node and **this** one deleted it, the last
-  existence-changing run is this session's, so the id's existence is not news, nothing survives, and
-  the entry is a shadow — silence, which is correct, because there is no node left to act on and a
-  record announcing one as newly created would send the reader to an id that will not resolve. The
-  generic mechanism answers both, so the table carries no creator-aware cell.
-- **`update → update` merges `props` by UNION, never latest-wins.** A rename followed by a move must
-  not lose `name`; a set union is the only merge that cannot lose a changed-property name. **`set`
-  merges latest-wins per property**, for the mirror-image reason: a property has one final value.
-- **`create → update` drops `props` and `set`.** The reader never saw the node and re-reads it whole,
-  so a changed-property list on a create is meaningless and a value list on one is meaningless and
+  `delete` on an id the reader never knew, and the reader ignores it. That is over-reporting, the
+  accepted direction.
+- An entry that loses its last foreign run does not become nothing. Cancelling the only foreign
+  run leaves the entry holding just its self runs and their `mine`. That is a shadow, still able to
+  explain a later foreign change on the same id. The buffer removes the entry outright only when
+  there is no `mine` to keep. `pendingCount` falls either way, because a shadow was never counted.
+- The order tells the creator. The table does not. When this session created the node, its own
+  `create` became a self run. The last existence-changing run is another writer's `delete`. The
+  drained record is `op: 'delete'` with `mine: ['create']`. It says *the node you built has been
+  deleted* in one record. The mirror case reads out of the same rule and reads differently. When
+  another session created the node and this one deleted it, the last existence-changing run is this
+  session's. So the id's existence is not news, nothing survives, and the entry is a shadow. That is
+  silence, which is correct, because there is no node left to act on. A record announcing one as
+  newly created would send the reader to an id that will not resolve. The generic mechanism answers
+  both, so the table carries no creator-aware cell.
+- `update → update` merges `props` by UNION, never latest-wins. A rename followed by a move must
+  not lose `name`. A set union is the only merge that cannot lose a changed-property name. `set`
+  merges latest-wins per property, for the mirror-image reason. A property has one final value.
+- `create → update` drops `props` and `set`. The reader never saw the node and re-reads it whole.
+  So a changed-property list on a create is meaningless. A value list on one is meaningless and
   expensive.
-- `name`, `type`, `pg` and `fr` on a merge take the **latest defined** value; a `delete` clears `name`
-  (`RemovedNode` has none) and leaves `pg` / `fr` at whatever an earlier run established, since a
-  delete can never locate itself.
-- **`src` survives a fold only if every contributing foreign run carried it** (above). In the
-  plugin's accumulator, where the equivalent field is the pair of writer masks, a fold *within* a run
-  is instead a **union** — the plugin is combining causes, the server is combining what is left after
-  its own cause is removed, and the two directions are not the same operation. The accumulator holds
-  no self runs at all: it subtracts nothing, so every run it builds is a foreign run to somebody.
-- **Styles use the identical tables** over `style_create` / `style_update` / `style_delete`, with
-  `props` drawn from `StyleChangeProperty`. Node and style ids live in **separate maps** — the id
-  spaces are distinct and a collision between them would be a silent corruption.
-- Cells that "cannot happen" (`update → create`, `delete → update`) are specified anyway. Event
-  reordering is possible and a table with holes is a spec that says nothing at the moment it matters.
+- `name`, `type`, `pg` and `fr` on a merge take the latest defined value. A `delete` clears `name`,
+  and `RemovedNode` has none. A `delete` leaves `pg` / `fr` at whatever an earlier run established,
+  because a delete can never locate itself.
+- `src` survives a fold only if every contributing foreign run carried it (above). In the Figma
+  plugin's accumulator the equivalent field is the pair of writer masks. There a fold within a run
+  is instead a union. The Figma plugin combines causes. The server combines what is left after its
+  own cause is removed. The two directions are not the same operation. The accumulator holds no self
+  runs at all. It subtracts nothing, so every run it builds is a foreign run to somebody.
+- Styles use the identical tables over `style_create` / `style_update` / `style_delete`, with
+  `props` drawn from `StyleChangeProperty`. Separate maps hold node and style ids. The id
+  spaces are distinct, and a collision between them would be a silent corruption.
+- The tables specify the cells that "cannot happen" (`update → create`, `delete → update`) anyway.
+  Event reordering is possible, and a table with holes is a spec that says nothing at the moment it
+  matters.
 
 ### Baseline lifecycle
 
-**A baseline opens when the server successfully joins that file's channel** — the auto-join inside the
-file gate, or an explicit connect. That is the only event that makes the server a recipient of the
-file's broadcasts, so it is the only event that can start a continuous history.
+A baseline opens when the server successfully joins that file's channel. That join is the auto-join
+inside the file gate, or an explicit connect. That is the only event that makes the server a
+recipient of the file's broadcasts. So it is the only event that can start a continuous history.
 
-- On open the buffer is created **empty with `state: 'no_baseline'`**, and its `epoch` is seeded from
-  the registry entry the file gate already resolved. Seeding is what makes the buffer's history belong
-  to a *known* connection from the first moment; without it the first genuine user edit would arrive
-  against a `null` epoch and be read as a reconnect, forcing a full re-read on every file's first real
-  change.
-- **`state` clears to `'ok'` only on a drain that (a) empties the buffer and (b) has an established
-  `epoch`.** A buffer that has never been anchored to a connection can never report `ok`, however many
+- On open the server creates the buffer empty, with `state: 'no_baseline'`. It seeds the buffer's
+  `epoch` from the registry entry the file gate already resolved. Seeding is what anchors the buffer's
+  history to a known connection from the first moment. Without it the first genuine user edit
+  would arrive against a `null` epoch. The server would read that edit as a reconnect. That would
+  force a full re-read on every file's first real change.
+- `state` clears to `'ok'` only on a drain that (a) empties the buffer and (b) has an established
+  `epoch`. A buffer that has never been anchored to a connection can never report `ok`, however many
   times it is drained. This is the rule that stops an empty-and-unwatched buffer from claiming a
-  continuous history. **Empty means no foreign run remains**: shadow entries survive a drain and do
-  not hold the state open, since they record what this session did and never what it is owed.
-- **Re-joining after a close does not open a clean baseline.** Opening a baseline for a file that
-  already has a buffer preserves the buffer and its state — and every server-side disconnect has
+  continuous history. Empty means no foreign run remains. Shadow entries survive a drain and do
+  not hold the state open. That is because they record what this session did, and never what it is
+  owed.
+- Re-joining after a close does not open a clean baseline. Opening a baseline for a file that
+  already has a buffer preserves the buffer and its state. Every server-side disconnect has
   already marked it broken.
-- For a **never-saved** file a plugin reload presents as a different `fileKey` entirely: a new buffer,
-  opened `no_baseline`. The old buffer and its count file are orphaned.
+- For a never-saved file a Figma plugin reload presents as a different `fileKey` entirely. The server
+  creates a new buffer for it, at `no_baseline`. The old buffer and its count file are orphaned.
 
 ### The two broken-baseline states
 
@@ -1485,8 +1523,8 @@ are not one value:
 
 | State | Meaning | What it obliges |
 |---|---|---|
-| `no_baseline` | The feed has no history for this file — the server has only just started watching it, or has never received a frame from the plugin's current connection. Nothing is known to be wrong; nothing is known at all. | Nothing beyond the reads the agent was going to make anyway. The snapshot it is about to take *is* the baseline. |
-| `gap` | The feed *had* a history and lost part of it. A snapshot the agent already holds may straddle the hole. | Re-read what it already holds before acting on it. |
+| `no_baseline` | The change feed has no history for this file. The server has only just started watching it, or has never received a frame from the Figma plugin's current connection. Nothing is known to be wrong. Nothing is known at all. | Nothing beyond the reads the agent was going to make anyway. The snapshot it is about to take is the baseline. |
+| `gap` | The change feed had a history and lost part of it. A snapshot the agent already holds may straddle the hole. | Re-read what it already holds before acting on it. |
 
 | Arm | Resulting state | Detected by |
 |---|---|---|
@@ -1498,26 +1536,26 @@ are not one value:
 | Server↔relay socket close | `gap` | the client socket closed → arm on **every** open buffer |
 | Watchdog death | `gap` | the command-liveness watchdog dropped this file ([[figma-bridge/docs/specs/connection-liveness|connection-liveness.md]]) |
 
-There is deliberately **no `truncated` flag on the state**: any *dropped* change makes the whole drain
-`gap`, because there is no partial-but-authoritative history. (Response truncation is a different
-thing, and is carried by the drain's own `truncated` field.)
+There is deliberately no `truncated` flag on the state. Any dropped change makes the whole drain
+`gap`, because there is no partial-but-authoritative history. Response truncation is a different
+thing, and the drain's own `truncated` field carries it.
 
-Outside these arms the drain is `ok` and authoritative *for what the feed can see* (still a hint —
-see Limitations). "No silent gap" holds **while continuously connected**; every detected disconnect is
-surfaced, not hidden.
+Outside these arms the drain is `ok` and authoritative for what the change feed can see. It is still
+a hint (see Limitations). "No silent gap" holds while the connection is continuous. The drain
+reports every detected disconnect, and hides none.
 
 ### Drain-on-read
 
-`pull_changes` returns buffered records **and removes exactly the records it returned**, so there is
-no cursor: everything unretrieved is new, and the buffer *is* the position. An entry it returns is
-removed **with all its runs**, self runs included — a partial drain of one id's history would leave a
-fragment whose first run is not the first run — while its `mine` stays behind, because a shadow is not
-a change and the question it answers outlives the answer. Nothing is lost by dropping the positions:
-every run the entry held has been reported, so any foreign run arriving afterwards is necessarily
-later than everything `mine` records. Consequences, accepted deliberately:
+`pull_changes` returns buffered records, and removes exactly the records it returned. So there is
+no cursor. Everything unretrieved is new, and the buffer is the position. `pull_changes` removes an
+entry it returns with all its runs, self runs included. A partial drain of one id's history would
+leave a fragment whose first run is not the first run. The entry's `mine` stays behind, because a
+shadow is not a change and the question it answers outlives the answer. Dropping the positions costs
+nothing. The drain has reported every run the entry held. So any foreign run arriving afterwards is
+necessarily later than everything `mine` records. Consequences, accepted deliberately:
 
-- *Single consumer per buffer.* Fine — each session has its own buffer.
-- *Mid-turn gap.* Edits the user makes *after* a drain surface on the next drain. The agent re-drains
+- *Single consumer per buffer.* Fine. Each session has its own buffer.
+- *Mid-turn gap.* The next drain returns the edits the user makes after a drain. The agent re-drains
   before a critical batch if it needs the freshest view.
 
 ## Tool surface — `pull_changes`
@@ -1551,80 +1589,82 @@ later than everything `mine` records. Consequences, accepted deliberately:
 
 ### Two tiers of detail
 
-`detail` decides only **what crosses the wire**; the buffer holds runs either way.
+`detail` decides only what crosses the wire. The buffer holds runs either way.
 
-- **`'folded'` (the default)** returns one entry per id with the runs projected down: one `op`, the
-  union of `props`, the last value per property in `set`, and a conjunctive `src`. This is the answer
-  to *is my snapshot stale, and what is it now* — the question almost every drain is asking, and one
-  that does not want the story.
-- **`'runs'`** returns the same entries carrying `runs[]` instead — oldest first, each with its own
-  `op` / `props` / `set` / `src`. This is the answer to *how did it get here*: whether a value the
-  agent wrote survived, who set the one that is there now, and whether a node was fought over. It
-  costs more tokens per entry and is asked for deliberately.
-- **A self run renders as a position and nothing more**, `{src: 'self', mine: [...]}`, carrying no
+- **`'folded'` (the default)** returns one entry per id with the runs projected down. That entry
+  carries one `op`, the union of `props`, the last value per property in `set`, and a conjunctive
+  `src`. This is the answer to *is my snapshot stale, and what is it now*. Almost every drain asks
+  that question. That question does not want the story.
+- **`'runs'`** returns the same entries carrying `runs[]` instead. The runs come oldest first. Each
+  run carries its own `op` / `props` / `set` / `src`. This is the answer to *how did it get here*.
+  It says whether a value the agent wrote survived. It says who set the value that is there now. It
+  says whether a node was fought over. It costs more tokens per entry, and a reader asks for it
+  deliberately.
+- A self run renders as a position and nothing more, `{src: 'self', mine: [...]}`. It carries no
   `op`, no `props` and no values. It is what makes the alternation legible to the one reader who
-  cannot see it any other way: without it a node this session and the user took turns on would look,
-  in runs mode, exactly like a node the user edited alone.
-- **The context slots ignore `detail` entirely.** `page` and `select` are latest-wins values rather
-  than histories, so they have no runs to show and render identically in both modes, keeping their
-  `op`. The exclusion of `op` / `props` / `set` / `src` in favour of `runs[]` is a rule about **node
-  and style** entries only.
-- **`mine` rides both**, because the superseded-versus-never-landed question is the one a folded
-  reader most needs answered and the one folding would otherwise destroy. A folded record with
+  cannot see it any other way. Without it a node this session and the user took turns on would
+  look, in runs mode, exactly like a node the user edited alone.
+- The context slots ignore `detail` entirely. `page` and `select` are latest-wins values rather
+  than histories. So they have no runs to report, and they render identically in both modes,
+  keeping their `op`. The exclusion of `op` / `props` / `set` / `src` in favour of `runs[]` is a
+  rule about node and style entries only.
+- `mine` rides both, because the superseded-versus-never-landed question is the one a folded reader
+  most needs answered, and the one folding would otherwise destroy. A folded record with
   `props: ['x']`, `set: {x: 20}` and `mine: ['x']` says *your write to `x` landed and someone has
-  since set it to 20* — and the folded projection only ever produces that pairing when a foreign run
-  really did follow this session's, so the reading holds without the reader asking for the history.
+  since set it to 20*. That pairing appears in the folded projection only when a foreign run really
+  did follow this session's. So the reading holds without the reader asking for the history.
 
-`runs` as the default is refused. The story is longer than the answer on every entry, and a surface
-governed by **T4** must not charge every drain for the case the run model exists to answer; making
-that case *reachable* is what the model is for, and the default stays the cheap question.
+The design refuses `runs` as the default. The story is longer than the answer on every entry. A
+surface governed by **T4** must not charge every drain for the case the run model exists to answer.
+Making that case reachable is what the model is for, and the default stays the cheap question.
 
-**Every *mutation* returned is a change this session did not cause** — the buffer subtracts its own
-at ingest, so the guarantee is structural rather than a promise the tool makes. The `select` slot is
-the one exception, and it is exempt for a stated reason: it has no id to attribute on (see The change
-record), so it may describe this session's own selection. A record may carry `src: 'agent'`, meaning
-another session on this file caused it; its absence means the user did, or that the change could not
-be attributed. Nothing else about the other session is exposed — the drain reports *what changed and
-roughly by whom*, never a roster (**T6**: the tool carries no opinion about what to do with a
-co-agent).
+Every mutation the drain returns is a change this session did not cause. The buffer subtracts its
+own at ingest, so the guarantee is structural rather than a promise the tool makes. The `select`
+slot is the one exception, and it is exempt for a stated reason. It has no id to attribute on (see
+The change record), so it may describe this session's own selection. A record may carry
+`src: 'agent'`, meaning another session on this file caused it. Its absence means the user caused
+it, or that the change could not be attributed. The drain exposes nothing else about the other
+session. It reports *what changed and roughly by whom*, never a roster. The tool carries no opinion
+about what to do with a co-agent (**T6**).
 
-**`mine` is the one thing the drain says about this session's own work**, and it is not an exception
-to the rule above: it names properties, never changes. A drained record still reports only what
-somebody else did; `mine` says which of those properties this session had also written, so the reader
-can tell a superseded write from one that never landed. It never carries values — the session knows
-what it wrote — and it never adds an entry, so a node only this session touched stays absent.
+`mine` is the one thing the drain says about this session's own work. It is not an exception to the
+rule above. It names properties, never changes. A drained record still reports only what somebody
+else did. `mine` says which of those properties this session had also written. So the reader can
+tell a superseded write from one that never landed. `mine` never carries values. The session knows
+what it wrote. `mine` never adds an entry, so a node only this session touched stays absent.
 
-The wire-level masks (`by`, `rf`), the frame's `writers[]` table and the buffer's `WriterKey` do
-**not** appear here. They are transport between the plugin and the buffer, spent at ingest; putting
-session ids in the agent's context would cost tokens for an identifier it has nothing to do with
+The wire-level masks (`by`, `rf`), the frame's `writers[]` table and the buffer's `WriterKey` do not
+appear here. They are transport between the Figma plugin and the buffer, spent at ingest. Session
+ids in the agent's context would cost tokens for an identifier the agent has nothing to do with
 (**T4**).
 
-`changes` is ordered: node entries in buffer-insertion order, then style entries, then the `page`
-slot, then the `select` slot; within an entry, runs are oldest first. Entries count against `limit` in
-that order, so a truncated drain returns mutations first and context slots last — the slots are
-latest-wins and lose nothing by waiting.
+`changes` is ordered. Node entries come in buffer-insertion order, then style entries, then the
+`page` slot, then the `select` slot. Within an entry, runs come oldest first. Entries count against
+`limit` in that order. So a truncated drain returns mutations first and context slots last. The
+slots are latest-wins and lose nothing by waiting.
 
 **Bounding (T10).** Three numbers do three different jobs and are decoupled:
 
-- **`limit`** is the *entry* bound. It caps how many ids one call puts in the agent's context; the
+- **`limit`** is the entry bound. It caps how many ids one call puts in the agent's context. The
   continuation handle is simply calling again, because consumption is the position. This is what T10
-  asks for — resumable pieces, not one flood. It counts **entries in both detail modes**, so the
-  bound stays comparable while a runs-mode entry is the larger one.
-- **`DRAIN_VALUE_BUDGET`** is the *byte* bound, and it exists because a values-carrying entry has a
-  size a count cannot capture. It is spent the way `RECORD_VALUE_BUDGET` is, one layer up: entries are
-  **considered in ascending serialized size of their values, ties broken by their position in
-  `changes`**, and each keeps its `set` while the budget holds; the rest render `props` without `set`.
-  The same reason applies — the budget answers the most entries per byte, and the tie-break makes the
-  outcome deterministic and therefore testable. Allocation order is not render order: `changes` stays
-  in the order stated above, so `limit` and truncation are unaffected by which entries kept values.
-  **No entry is ever dropped for it** — the response degrades to names-only, which is the record the
-  design carries when it can carry nothing better, and the reader re-reads. A budget that dropped
-  entries instead would trade a reported change for a reported value, which is the wrong way round.
-- **`BUFFER_CAP`** is the *memory* bound, and it bounds **runs, plus shadow entries** — a run being
-  the unit that costs memory and a shadow the unit that costs it invisibly. It destroys state
-  rather than paging it, so it can never be the T10 mechanism. It is chosen as a multiple of `limit`,
-  large enough that ordinary editing never trips it, and it degrades in **three stages, spending order
-  before it spends changes**:
+  asks for: resumable pieces, not one flood. It counts entries in both detail modes, so the bound
+  stays comparable while a runs-mode entry is the larger one.
+- **`DRAIN_VALUE_BUDGET`** is the byte bound, and it exists because a values-carrying entry has a
+  size a count cannot capture. It is spent the way `RECORD_VALUE_BUDGET` is, one layer up. Entries
+  are considered in ascending serialized size of their values, with ties broken by their position in
+  `changes`. Each entry keeps its `set` while the budget holds. The rest render `props` without
+  `set`. The same reason applies. The budget answers the most entries per byte, and the tie-break
+  makes the outcome deterministic and therefore testable. Allocation order is not render order.
+  `changes` stays in the order stated above, so `limit` and truncation are unaffected by which
+  entries kept values. No entry is ever dropped for it. The response degrades to names-only, which
+  is the record the design carries when it can carry nothing better. The reader re-reads. A budget
+  that dropped entries instead would trade a reported change for a reported value. That is the wrong
+  way round.
+- **`BUFFER_CAP`** is the memory bound, and it bounds runs, plus shadow entries. A run is the unit
+  that costs memory, and a shadow is the unit that costs it invisibly. It destroys state
+  rather than paging it, so it can never be the T10 mechanism. The design chooses it as a multiple
+  of `limit`, large enough that ordinary editing never trips it. It degrades in three stages, and it
+  spends order before it spends changes:
 
   | Stage | What goes | Baseline |
   |---|---|---|
@@ -1633,38 +1673,40 @@ latest-wins and lose nothing by waiting.
   | 3 | the oldest distinct id, once no entry has two adjacent foreign runs left | **`gap`** — a change has been destroyed |
 
   Only stage 3 is a loss of a change, and only stage 3 arms the baseline. Reaching stage 1 or 2 is a
-  buffer under pressure telling the reader less about *how*; reaching stage 3 is a buffer that can no
-  longer be trusted about *what*, which is a different claim and gets the different state.
+  buffer under pressure telling the reader less about *how*. Reaching stage 3 is a buffer that can no
+  longer be trusted about *what*. That is a different claim, and it gets the different state.
 
-**A truncated drain returns a prefix and a map.** A thousand-record backlog handed back a hundred at a
-time is not actionable — ten more calls to learn what one re-read would have told the agent — so when
-`truncated` is set the response also carries `remaining`: the count still buffered, and per-frame
-counts over the locator each entry carries (see The locator), biggest first and capped at
-`HOTSPOT_CAP` buckets. `other` absorbs **both** what cannot be bucketed and what the cap left out —
-styles, and every entry with no locator to bucket by, plus every locatable entry whose frame fell
-past `HOTSPOT_CAP` — so the counts always close: **`total` = Σ `frames[].n` + `other`**. Deletes are
-the commonest unlocated class but not a synonym for it: one that inherited a locator buckets like any
-other entry (see The locator). A map whose
-numbers do not reconcile is a map a reader cannot act on. `total` counts the same population
-`pendingCount` does — entries holding at least one foreign run — so shadow entries appear in neither
-`total` nor any bucket, and `total` after a drain equals the `pending_edits` the presence block will
-render from the same buffer. In practice a bucket carries only its id: `name` is looked up in what the buffer still holds after
-the prefix has been removed, and a frame's own entry is normally IN that prefix. The map is a list of
-places to look, not a legible summary. A bucket carries `name` when the buffer already holds one for that
-`fr` (an entry exists for the frame itself and its `name` is set): free where available, absent
-otherwise, and **never** worth a lookup to obtain. That is a **map of where to look**, and it is what
-lets the agent take the sensible response to a flood — re-read the affected region — instead of
-consuming the list to find out where the region is.
+A truncated drain returns a prefix and a map. A thousand-record backlog returned a hundred at a
+time is not actionable. That is ten more calls to learn what one re-read would have told the agent.
+So when `truncated` is set the response also carries `remaining`. `remaining` holds the count still
+buffered, and per-frame counts over the locator each entry carries (see The locator). Those counts
+come biggest first, capped at `HOTSPOT_CAP` buckets. `other` absorbs both what the drain cannot
+bucket and what the cap excluded. Those are styles, every entry with no locator to bucket by, plus
+every locatable entry whose frame fell past `HOTSPOT_CAP`. So the counts always close: `total` = Σ
+`frames[].n` + `other`. Deletes are the commonest unlocated class but not a synonym for it. A delete
+that inherited a locator buckets like any other entry (see The locator). A map whose numbers do not
+reconcile is a map a reader cannot act on. `total` counts the same population `pendingCount` counts.
+That population is entries holding at least one foreign run. So shadow entries appear in neither
+`total` nor any bucket. `total` after a drain equals the `pending_edits` the presence block will
+render from the same buffer. In practice a bucket carries only its id. The drain reads `name` from
+what the buffer still holds after it removed the prefix. A frame's own entry is normally IN that
+prefix. The map is a list of places to look, not a legible summary. A bucket carries `name` when the
+buffer already holds one for that `fr`. The buffer holds one when an entry exists for the frame
+itself and its `name` is set. The name is free where available and absent otherwise. It is never
+worth an extra read. That is a map of where to look. It is what lets the agent take the sensible
+response to a flood. That response is to re-read the affected region, instead of consuming the list
+to learn where the region is.
 
-The prefix is kept alongside it rather than replaced by it. A drain that overran its limit by three
-records would otherwise return a map and no changes, obliging a second call to learn anything at all,
-and the first entries are real changes whatever their number. So truncation returns both: the records
-that fit, and a mechanical count of what did not. Mechanical is the operative word — `remaining`
-buckets by ancestor id and counts, and never says what the changes *mean* (**B1**); *"142 changes
-under `12:7`"* is a fact, *"the header was redesigned"* is an interpretation the feed does not make.
+The drain keeps the prefix alongside the map rather than replacing it with the map. A drain that
+overran its limit by three records would otherwise return a map and no changes. That would oblige a
+second call to learn anything at all. The first entries are real changes whatever their number. So
+truncation returns both: the records that fit, and a mechanical count of what did not fit.
+Mechanical is the operative word. `remaining` buckets by ancestor id and counts. It never says what
+the changes mean (**B1**). *"142 changes under `12:7`"* is a fact. *"the header was redesigned"* is
+an interpretation the change feed does not make.
 
-**State survives truncation.** `state` is reported on every drain, and a broken state clears only on a
-drain that leaves the buffer empty. A truncated drain can therefore never downgrade `gap` to `ok`.
+State survives truncation. Every drain reports `state`, and a broken state clears only on a drain
+that leaves the buffer empty. A truncated drain can therefore never downgrade `gap` to `ok`.
 
 | Result | When |
 |---|---|
@@ -1673,27 +1715,27 @@ drain that leaves the buffer empty. A truncated drain can therefore never downgr
 | `INVALID_PARAM` | `fileKey` missing or empty, or `detail` outside its two values |
 | `WRONG_FILE` | no buffer exists for `fileKey` **and** no available file matches it — the ASK error, listing `available[]` (**B3**: never guess) |
 
-**`pull_changes` does NOT return `DISCONNECTED`, `INCOMPATIBLE`, or `TIMEOUT`, and it never
-auto-joins.** It dispatches nothing to Figma; it drains the server's own memory. Routing it through
+`pull_changes` does NOT return `DISCONNECTED`, `INCOMPATIBLE`, or `TIMEOUT`, and it never
+auto-joins. It dispatches nothing to Figma. It drains the server's own memory. Routing it through
 the command gate would be wrong three ways:
 
-1. It would return `DISCONNECTED` whenever the availability registry is empty — making
-   already-captured records unreachable. A buffer that exists is always drained, whatever the file's
-   current liveness; the disconnect that ended the session has already marked the baseline `gap`,
-   which is the honest answer.
-2. It would **auto-join a channel** as the side effect of a read that needs no channel.
-3. The liveness watchdog arms per *dispatched* command
+1. It would return `DISCONNECTED` whenever the availability registry is empty. That would make
+   already-captured records unreachable. The server always drains a buffer that exists, whatever the
+   file's current liveness. The disconnect that ended the session has already marked the baseline
+   `gap`, which is the honest answer.
+2. It would auto-join a channel as the side effect of a read that needs no channel.
+3. The liveness watchdog arms per dispatched command
    ([[figma-bridge/docs/specs/connection-liveness|connection-liveness.md]]). Nothing is in flight, so
-   there is no hang for it to shorten; citing it would be describing a failure that cannot occur.
+   there is no hang for it to shorten. Citing it would be describing a failure that cannot occur.
 
 Bypassing the liveness gate is not a **B3** exemption. B3's fail-loud-and-ask clause binds commands
-dispatched to a file; this dispatches none. The B3 obligation it does carry — never guess which file
-the agent meant — is discharged by `WRONG_FILE`.
+dispatched to a file. `pull_changes` dispatches none. It does carry one B3 obligation, which is
+never to guess which file the agent meant. `WRONG_FILE` discharges that obligation.
 
 **Registration.** File-addressed tools reach `server.tool` only through `registerFileTool`, which is
 compile-enforced to run the command gate. `pull_changes` needs the same identity handling (`fileKey`
-plus the reserved headers) with a *different* gate, so it registers through a third, explicitly named
-path — a sibling of the file and session wrappers whose calls
+plus the reserved headers) with a different gate. So it registers through a third, explicitly named
+path. That path is a sibling of the file and session wrappers whose calls
 [[figma-bridge/docs/specs/tool-surface|tool-surface.md]] counts as the exposed surface:
 
 ```ts
@@ -1709,34 +1751,34 @@ const registerBufferTool = <S extends ZodRawShape, R>(
 ): void
 ```
 
-The wrapper validates `fileKey`, records the session identity (below), resolves the buffer, on a miss
-consults the availability registry once to choose between the `no_baseline` answer and the
-`WRONG_FILE` ask, and strips the identity fields out of the forwarded params exactly as the file
+The wrapper validates `fileKey`. It records the session identity (below). It resolves the buffer. On
+a miss it consults the availability registry once, to choose between the `no_baseline` answer and
+the `WRONG_FILE` ask. It strips the identity fields out of the forwarded params exactly as the file
 wrapper does.
 
 **Naming and shape.**
 
-- A **consumption verb**, not `get_*`: it mutates server state on read (a queue pop, non-idempotent —
-  a second immediate call returns an empty `ok`), so a `get_` prefix would falsely imply an idempotent
-  read (**D5**, T1).
-- The envelope is `{changes, truncated, remaining?, state}` — the bounding contract (`limit` +
-  `truncated`) with three deliberate differences: the payload is named `changes` because these are
-  events, not results; there is no `cursor`, because a destructive drain has no position to resume
-  from — the buffer's remaining contents *are* the cursor; and truncation carries a **receipt**,
-  `remaining`, because what is left of an event backlog has a shape worth reporting where what is left
-  of a query result does not. It is the **third output shape** under D1, alongside list reads and tree
+- A **consumption verb**, not `get_*`. It mutates server state on read. The read is a queue pop, and
+  it is not idempotent. A second immediate call returns an empty `ok`. So a `get_` prefix would
+  falsely imply an idempotent read (**D5**, T1).
+- The envelope is `{changes, truncated, remaining?, state}`. That is the bounding contract (`limit` +
+  `truncated`) with three deliberate differences. The payload is named `changes` because these are
+  events, not results. There is no `cursor`, because a destructive drain has no position to resume
+  from. The buffer's remaining contents are the cursor. Truncation carries a **receipt**,
+  `remaining`, because what is left of an event backlog has a shape worth reporting. What is left of
+  a query result does not. It is the **third output shape** under D1, alongside list reads and tree
   reads ([[figma-bridge/docs/specs/tool-surface|tool-surface.md]]).
 - It is a **non-facade meta-tool** and must not inflate the facade count.
 
-**Relationship to current-state reads (T1).** `select` / `page` records report *events* ("the user
-just changed selection/page"), a different concept from the current-state reads that return the
-selection or the page list. They coexist without violating "one concept, one name".
+**Relationship to current-state reads (T1).** `select` / `page` records report events ("the user
+just changed selection/page"). That is a different concept from the current-state reads that return
+the selection or the page list. They coexist without violating "one concept, one name".
 
 ## Count mirror
 
-The `UserPromptSubmit` hook runs in the Claude Code session as a separate process and **cannot read
-the server's memory**. The server therefore mirrors the **count and the state** — never the records —
-to disk.
+The `UserPromptSubmit` hook runs in the Claude Code session as a separate process, and it cannot
+read the server's memory. The server therefore mirrors the count and the state to disk. It never
+mirrors the records.
 
 ### Path and the shared sanitizer
 
@@ -1747,8 +1789,9 @@ $FIGMA_BRIDGE_CHANGES_DIR                            (default: ~/.figma-agent-br
         └── _unattributed.json                       (the degrade — see Fallback)
 ```
 
-The `fileKey` sanitizer three specs refer to is defined **here**, as a pure function producing a
-**path segment with no extension**, so one function serves both a directory name and a file stem:
+This spec defines the `fileKey` sanitizer that three specs refer to. The sanitizer is a pure
+function, and its result is a path segment with no extension. So one function serves both a
+directory name and a file stem:
 
 ```ts
 // packages/shared/src/paths.ts
@@ -1758,19 +1801,20 @@ export const sanitizeKey = (key: string): string =>
 
 - The component index derives its filename from it: `` `${sanitizeKey(fileKey)}.json` ``
   ([[figma-bridge/docs/specs/component-index|component-index.md]]).
-- **`sessionId` is sanitized by the same function.** It is untrusted platform input interpolated into
+- The same function sanitizes `sessionId`. It is untrusted platform input interpolated into
   a filesystem path.
 - `_unattributed` is a fixed point of `sanitizeKey`. No session id in the platform's UUID format can
-  sanitize to it, so the sentinel cannot collide with a real session's file; that guarantee is a
+  sanitize to it. So the sentinel cannot collide with a real session's file. That guarantee is a
   property of the id format, not of the sanitizer. The same literal is the reserved **writer** name a
-  frame's `writers[]` may carry, for the same reason and with the same collision argument — one
+  frame's `writers[]` may carry, for the same reason and with the same collision argument. It is one
   degrade, named once.
-- **The presence hook cannot import TypeScript**, so it pins an equivalent shell expression instead.
-  That expression, the locale it must be run under, and the checked-in fixture table that holds the
-  two implementations together over the ASCII alphabet real keys are drawn from live with the hook,
-  in [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]].
-- `$FIGMA_BRIDGE_CHANGES_DIR` is honoured by **both** the server and the hook. A hardcoded directory
-  on one side of a two-process contract is a drift waiting to happen.
+- The presence hook cannot import TypeScript, so it pins an equivalent shell expression instead.
+  That expression lives with the hook, in
+  [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]. The locale it must be run under
+  lives there too. The checked-in fixture table lives there too. That table holds the two
+  implementations together over the ASCII alphabet real keys are drawn from.
+- Both the server and the hook honour `$FIGMA_BRIDGE_CHANGES_DIR`. A hardcoded directory on one side
+  of a two-process contract is a drift waiting to happen.
 
 ### Record
 
@@ -1785,19 +1829,19 @@ export const sanitizeKey = (key: string): string =>
 }
 ```
 
-`writer` here names the **process** that owns the file, and exists only for the adoption check below;
-it is not the per-change writer of the attribution model, which never reaches disk. The count already
-has attribution folded into it — the buffer subtracted this session's own records on the way in — so
-`pendingCount` is *things changed by anyone but this session*, and the session it is relative to is
-the one in the file's own name.
+`writer` here names the process that owns the file. It exists only for the adoption check below. It
+is not the per-change writer of the attribution model, which never reaches disk. The count already
+has attribution folded into it. The buffer subtracted this session's own records on the way in. So
+`pendingCount` is *things changed by anyone but this session*. The session it is relative to is the
+one in the file's own name.
 
-The file **carries an explicit state field** rather than overloading `pendingCount: 0`. Overloading
-`0` is precisely what makes a broken baseline unobservable: every arm leaves the buffer empty, the
-count mirrors `0`, the block renders "nothing changed under me — safe to act", and a drain gated on
-`> 0` never runs. Two facts need two fields — and they are the same two the drain returns, so the
-block mirrors the tool envelope exactly.
+The file carries an explicit state field rather than overloading `pendingCount: 0`. Overloading `0`
+is precisely what makes a broken baseline unobservable. Every arm leaves the buffer empty. The count
+mirrors `0`. The block renders `"nothing changed under me — safe to act"`. A drain gated on `> 0`
+never runs. Two facts need two fields, and they are the same two the drain returns. So the block
+mirrors the tool envelope exactly.
 
-**A missing file is not `0`.** Three states are distinguishable and all three are meaningful:
+A missing file is not `0`. Three states are distinguishable, and all three are meaningful:
 
 | On disk | Meaning | Block |
 |---|---|---|
@@ -1807,8 +1851,8 @@ block mirrors the tool envelope exactly.
 
 ### Write triggers
 
-Writes are atomic (write `.tmp`, then rename) — the same discipline the presence hook uses for its own
-state.
+Writes are atomic (write `.tmp`, then rename). That is the same discipline the presence hook uses
+for its own state.
 
 | Trigger | Timing |
 |---|---|
@@ -1819,18 +1863,19 @@ state.
 | `pendingCount` positive → positive | debounced (`COUNT_DEBOUNCE_MS`, trailing) |
 | drain | **immediate** |
 
-The full log stays in memory; only the count and state touch disk.
+The full log stays in memory. Only the count and state touch disk.
 
 ### `sessionId` at write time
 
-The count-file path is keyed by the Claude Code `session_id`, injected into each MCP call's arguments
-by the identity `PreToolUse` hook. But **a push carries no `sessionId`** — it is unsolicited and
-broadcast, so a frame-level sender identity would be meaningless — and the count-file write is
-triggered by a push. A per-call read of `sessionId` therefore never evaluates on the write path.
+The server keys the count-file path on the Claude Code `session_id`. The identity `PreToolUse` hook
+injects that id into each MCP call's arguments. But a push carries no `sessionId`. A push is
+unsolicited and broadcast, so a frame-level sender identity would be meaningless. A push is also
+what causes the count-file write. A per-call read of `sessionId` therefore never evaluates on the
+write path.
 
-The server closes this by **remembering** the identity — the session-identity cache
-[[figma-bridge/docs/specs/request-envelope|request-envelope.md]] requires as defense-in-depth, sound
-because the server is 1:1 with a Claude Code session:
+The server closes this by remembering the identity. It uses the session-identity cache
+[[figma-bridge/docs/specs/request-envelope|request-envelope.md]] requires as defense-in-depth. That
+cache is sound because the server is 1:1 with a Claude Code session:
 
 ```ts
 // packages/server/src/session-identity.ts
@@ -1846,90 +1891,91 @@ export const sessionIdentity = {
 Every tool-registration wrapper calls `remember`. The count writer keys on
 `sessionIdentity.current() ?? '_unattributed'`.
 
-**One identity, two uses.** That same expression is the writer the buffer subtracts at ingest, and it
-must be: a server that filed its counts under one identity while discarding another session's records
-would report a number it did not compute. The two are one lookup, so they cannot drift.
+**One identity, two uses.** That same expression is the writer the buffer subtracts at ingest, and
+it must be. A server that filed its counts under one identity while discarding another session's
+records would report a number it did not compute. The two are one lookup, so they cannot drift.
 
-**A buffer can exist before its server has an identity, and that window is not a hazard.** It is
-reachable — the session-addressed wrappers do not `remember`, because their schemas do not carry the
-injected `sessionId`, yet an explicit `connect` joins the channel and opens a baseline — so a buffer
-can ingest frames while `current()` is still undefined and its writer resolves to `_unattributed`.
-That is the right writer for it, not a placeholder: a server with no identity also sends no
-`sessionId`, so the commands it issued in that window were stamped `_unattributed` at source, and
-subtracting that writer discards exactly its own work. Two consequences follow and both are benign.
-The **user's** edits are never at risk: they carry no writer at all, so `by` is empty and no reader
-subtracts them — being unattributed is not the same as being attributed to `_unattributed`. And
-subtraction is destructive where the count file's name is repairable, so the one record this window
-can wrongly discard is a *concurrent unattributed peer's* — the residual Fallback already states,
-reached the same way and no wider for being reached here.
+A buffer can exist before its server has an identity, and that window is not a hazard. It is
+reachable. The session-addressed wrappers do not `remember`, because their schemas do not carry the
+injected `sessionId`. An explicit `connect` still joins the channel and opens a baseline. So a
+buffer can ingest frames while `current()` is still undefined and its writer resolves to
+`_unattributed`. That is the right writer for it, not a placeholder. A server with no identity also
+sends no `sessionId`, so the commands it issued in that window were stamped `_unattributed` at
+source. Subtracting that writer discards exactly its own work. Two consequences follow and both are
+benign. The user's edits are never at risk. They carry no writer at all, so `by` is empty and no
+reader subtracts them. Being unattributed is not the same as being attributed to `_unattributed`.
+And subtraction is destructive where the count file's name is repairable. So the one record this
+window can wrongly discard is a concurrent unattributed peer's. That is the residual Fallback
+already states. It is reached the same way, and it is no wider for being reached here.
 
-Adoption then flips the writer, and the pre-adoption records still in flight cease to match it: a
-server that dispatched before adopting sees that work returned to it as foreign. A **false nudge**,
-bounded by retention, and on the accepted side.
+Adoption then flips the writer, and the pre-adoption records still in flight cease to match it. A
+server that dispatched before adopting sees that work returned to it as foreign. That is a false
+nudge, bounded by retention, and on the accepted side.
 
-**Adoption.** A session's first Figma tool call may come *after* the user has already edited: the
-server has no id yet, writes the sentinel at a nonzero count, then learns the id. On adoption the
-store **migrates**: for each file directory it has written a sentinel into, it rewrites that
-sentinel's content as `<sessionId>.json` and unlinks the sentinel — but only if the sentinel's
+**Adoption.** A session's first Figma tool call may come after the user has already edited. The
+server has no id yet. It writes the sentinel at a nonzero count, then learns the id. On adoption the
+store migrates. For each file directory it has written a sentinel into, it rewrites that sentinel's
+content as `<sessionId>.json`. It also unlinks the sentinel. But it does both only if the sentinel's
 `writer` field still matches this process. Without that check a concurrent unattributed session's
-sentinel would be adopted and deleted; with it, migration never touches another process's file.
+sentinel would be adopted and removed. With the check, migration never touches another process's
+file.
 
 **Lifecycle.** Two owners, because two kinds of file:
 
 - The `SessionEnd` hook ([[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]]) runs per session
   with a native `session_id` and removes `changes/*/<sanitizeKey(session_id)>.json`.
-- The **sentinel has no session to end**. The server unlinks its own sentinels on clean shutdown, and
-  because a kill leaves them behind, a reader treats a sentinel older than `SENTINEL_TTL` as no signal
-  at all (fields omitted). Staleness is decided on `updatedAt`, not on existence.
+- The sentinel has no session to end. The server unlinks its own sentinels on clean shutdown.
+  Because a kill leaves them behind, a reader treats a sentinel older than `SENTINEL_TTL` as no
+  signal at all (fields omitted). A reader decides staleness on `updatedAt`, not on existence.
 
-On a route where the Claude Code plugin's hooks do not run, nothing is written and nothing is read:
-the feature is inert there rather than half-working.
+On a route where the Claude Code plugin's hooks do not run, nothing is written and nothing is read.
+The feature is inert there rather than half-working.
 
 ### Fallback — no `sessionId` (unattributed, never a silent never-on — T7)
 
-The server keys this degrade on **presence, not source**: when it has **never** received a
-`sessionId` — the observable signal that the injecting hook is absent — it writes the session-agnostic
-sentinel, same record shape. A *missing* file reads as "no signal", so without the sentinel the
-feature would silently never surface.
+The server keys this degrade on presence, not source. It writes the session-agnostic sentinel when
+it has never received a `sessionId`. Never receiving one is the observable signal that the injecting
+hook is absent. The sentinel keeps the same record shape. A missing file reads as "no signal", so
+without the sentinel the feature would be a silent never-on.
 
-The hook, finding no session-scoped file for its `session_id`, **falls back to the sentinel and
-renders it identically**, because under the always-on block the hook nudges nothing: it reports, and
+The hook finds no session-scoped file for its `session_id`. It falls back to the sentinel and
+renders it identically, because under the always-on block the hook nudges nothing. It reports, and
 the skill decides.
 
-The degrade extends to attribution unchanged, because it is the same value: a command carrying no
-`sessionId` opens its generation under `_unattributed`, and a server that has never received one
-subtracts that writer. A lone unattributed session therefore behaves exactly as a lone attributed one
-— its own writes suppressed, the user's kept — which is what makes this a *degrade* rather than a
-second design.
+The degrade extends to attribution unchanged, because it is the same value. A command carrying no
+`sessionId` opens its generation under `_unattributed`. A server that has never received one
+subtracts that writer. A lone unattributed session therefore behaves exactly as a lone attributed
+one. Its own writes are suppressed, and the user's are kept. That is what makes this a degrade
+rather than a second design.
 
-**The two sides adopt at different granularities**, and the asymmetry is deliberate rather than
-unnoticed. The plugin's writer is **per command** — whatever `meta.sessionId` that frame carried —
-while the server's is **sticky**, the first identity it ever saw. So a route where the injector fires
-for some calls and not others stamps those calls `_unattributed` while the server subtracts a real
-id, and that session's own work returns to it as foreign. A false nudge, never silence, which is why
-the sticky side is the one that can afford to be coarse.
+The two sides adopt at different granularities, and the asymmetry is deliberate rather than
+unnoticed. The Figma plugin's writer is **per command**. It is whatever `meta.sessionId` that frame
+carried. The server's writer is **sticky**, the first identity it ever saw. So a route where the
+injector fires for some calls and not others stamps those calls `_unattributed` while the server
+subtracts a real id. That session's own work returns to it as foreign. That is a false nudge, never
+silence, which is why the sticky side is the one that can afford to be coarse.
 
 Residuals, stated:
 
-- **Two concurrent unattributed sessions on one file are mutually invisible.** They share the one
-  writer name, so each subtracts the other's records as its own: the single-agent blind spot, exactly,
-  confined to the routes where the identity hook is absent for both. This is the one place the design
-  cannot see a second agent, and it is the same shared-name problem as the sentinel count file below,
-  reached through the same missing hook. Installing the identity hook resolves both. **Which routes
-  those are is worth naming:** `sessionId` reaches the plugin only where the identity `PreToolUse`
-  hook runs, which is the Claude Code plugin route
-  ([[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]]). On the Desktop `.mcpb` and manual-MCP
-  routes no hooks run at all, so every session there is `_unattributed` and mutual invisibility is the
-  normal case rather than an edge — the seeing-a-second-agent property is scoped to the hook-bearing
-  install, and the fix for the others is the hook, not the feed.
-- **Two concurrent unattributed sessions on one file share the sentinel**, last-writer-wins, and
-  either may adopt an id and migrate it away — which reads to the other as a transiently missing signal
-  (fields omitted), restored on its next write. This is the shared path per-session namespacing exists
-  to avoid, and it cannot be avoided in the degrade: the hook can only look for a name it can predict,
+- Two concurrent unattributed sessions on one file are mutually invisible. They share the one
+  writer name, so each subtracts the other's records as its own. That is the single-agent blind
+  spot, exactly, confined to the routes where the identity hook is absent for both. This is the one
+  place the design cannot see a second agent. It is the same shared-name problem as the sentinel
+  count file below, reached through the same missing hook. Installing the identity hook removes
+  both. Which routes those are is worth naming. `sessionId` reaches the Figma plugin only where the
+  identity `PreToolUse` hook runs, which is the Claude Code plugin route
+  ([[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]]). On the Desktop `.mcpb` and
+  manual-MCP routes no hooks run at all. So every session there is `_unattributed`, and mutual
+  invisibility is the normal case rather than an edge. The seeing-a-second-agent property is scoped
+  to the hook-bearing install, and the fix for the others is the hook, not the change feed.
+- Two concurrent unattributed sessions on one file share the sentinel, last-writer-wins. Either may
+  adopt an id and migrate it away. That reads to the other as a transiently missing signal (fields
+  omitted), restored on its next write. This is the shared path per-session namespacing exists to
+  avoid, and it cannot be avoided in the degrade. The hook can only look for a name it can predict,
   and an unattributed session has no predictable name. The consequence is a mis-scaled or briefly
-  absent count, never a data hazard — the value selects a count-file path and grants no access.
+  absent count, never a data hazard. The value selects a count-file path and grants no access.
 - **A stray agent-supplied `sessionId` with the hook absent** routes writes to a file the hook never
-  looks for — a benign misroute in the single-session model.
+  looks for. That is a benign misroute in the single-session model.
 
 ## The presence block
 
@@ -1953,60 +1999,62 @@ figma_bridge:
       pending_edits: 5                     # captured before it went offline; still drainable
 ```
 
-- `pending_edits` is **always a number** when present, and it counts **distinct changed things, not
-  actions**. Both fields are **omitted together** when no count file exists — "unknown, no signal".
-- **It means *changed by anyone outside this session*, and the reading session is what "outside"
-  is measured from.** The same file at the same instant shows a different number to each session on
-  it, because each subtracted its own writes. That is not an inconsistency to reconcile: a staleness
-  signal is only ever relative to a snapshot, and each session holds its own. The per-session count
-  file, which serves multi-tenancy, is what carries it — the block reads the file named for the
-  session whose turn it is.
-- **The session is the unit, not the individual agent.** A session's subagents write under its
-  `sessionId` while carrying their own `agentId`
-  ([[figma-bridge/docs/specs/request-envelope|request-envelope.md]]), and attribution keys on the
-  session, so a subagent's write is the session's own and is subtracted like any other. This is the
-  intended reading rather than a limitation of the key: a subagent acts *for* the session that
-  dispatched it, and surfacing its work back as a foreign change would report the session's own plan
-  to itself — the same failure as reporting an agent its own writes, one level down. What lies
-  outside is another session on the file, or the user.
-- **The block does not split the count by cause.** One number, whether it is the user, another agent
-  or both; the drain's `src` carries the distinction where there is room for it. Splitting it here
-  would spend a field on every file every turn to answer a question the agent asks only on the turns
-  it drains (**T4**), and the decision the block drives — drain or don't — is the same either way.
+- `pending_edits` is always a number when present, and it counts distinct changed things, not
+  actions. The block omits both fields together when no count file exists: "unknown, no signal".
+- It means *changed by anyone outside this session*. The reading session is what "outside" is
+  measured from. At the same instant the same file shows a different number to each session on it.
+  That is because each session subtracted its own writes. That is not an inconsistency to reconcile.
+  A staleness signal is only ever relative to a snapshot, and each session holds its own. The
+  per-session count file, which serves multi-tenancy, is what carries it. The block reads the file
+  named for the session whose turn it is.
+- The session is the unit, not the individual agent. A session's subagents write under its
+  `sessionId`. They carry their own `agentId`
+  ([[figma-bridge/docs/specs/request-envelope|request-envelope.md]]). Attribution keys on the
+  session. So a subagent's write is the session's own, and the server subtracts it like any other.
+  This is the intended reading rather than a limitation of the key. A subagent acts for the session
+  that dispatched it. Reporting its work back as a foreign change would report the session's own
+  plan to itself. That is the same failure as reporting an agent its own writes, one level down.
+  What lies outside is another session on the file, or the user.
+- The block does not split the count by cause. One number, whether it is the user, another agent
+  or both. The drain's `src` carries the distinction where there is room for it. Splitting it here
+  would spend a field on every file every turn. That field would answer a question the agent asks
+  only on the turns it drains (**T4**). The decision the block drives is the same either way: drain,
+  or do not drain.
 - `pending_edits_state` carries the same vocabulary as the tool (`no_baseline` / `gap`), so the block
   and the drain envelope name a broken baseline identically.
-- The block never carries change *records*; the hook is a separate process that cannot read server
+- The block never carries change records. The hook is a separate process that cannot read server
   memory. Signals here, records in the drain.
 
-When each field is rendered — including under `recently_offline`, where a file's buffer outlives its
-connection — and how the hook resolves count files it cannot open from inside its jq program, are
-owned by [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]. What the agent *does* about
-them is tool usage under **P1** and is stated by the design-loop skill
-([[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]] §6.1); the design fact it rests on is the
-one this spec owns — the two broken states differ in what they oblige (see The two broken-baseline
-states), which is why they are not one value.
+[[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] owns when the block renders each field.
+That includes the fields under `recently_offline`, where a file's buffer outlives its connection. It
+also owns how the hook resolves count files it cannot open from inside its jq program. What the agent
+does about them is tool usage under **P1**. The design-loop skill states it
+([[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]] §6.1). The design fact it rests on is
+the one this spec owns. The two broken states differ in what they oblige (see The two broken-baseline
+states). That is why they are not one value.
 
 ## Integration with the component index
 
-Both subsystems consume `documentchange`. The index must be marked stale **only** for
-component-relevant changes, or every keystroke re-projects it; the feed needs **all** change types.
-One frame serves both, discriminated by an explicit boolean.
+Both subsystems consume `documentchange`. The server must mark the index stale only for
+component-relevant changes, or every keystroke re-projects it. The change feed needs all change
+types. One frame serves both, and an explicit boolean discriminates them.
 
-- The plugin computes `params.indexStale` in the same pass as the feed, using the `INDEX_STALE_TYPES`
-  gate that [[figma-bridge/docs/specs/component-index|component-index.md]] owns, and the server marks
-  the index stale only when it is `true`. Frame arrival is not the signal.
-- **`indexStale` is computed PRE-attribution**, over the raw `documentchange` batch, on
-  `change.node.type`. The feed's `changes[]` answers a different question and is read through a
-  consumer's own masks. If the flag were derived from what survived that reading, a session's *own*
-  component writes — subtracted by that session, as they should be — would stop marking **its** index
-  stale, and a component it had just created would be missing from its next search. Staleness is
-  about the index's agreement with the document, and every session's writes change the document. The
-  flag is therefore attribution-blind by design: one boolean, true for every consumer, whoever wrote.
-- Not a second command: it would double the plugin's frame rate against the one token bucket the feed
-  is trying not to trip, to carry a single boolean.
-- Not re-derived server-side: the gate tests the changed node's type, and the server would have to
-  infer it from a record's `type` — a *different* predicate that would silently change which edits
-  refresh the index, and would move a type set component-index owns into the server.
+- The Figma plugin computes `params.indexStale` in the same pass as the change feed. It uses the
+  `INDEX_STALE_TYPES` gate that [[figma-bridge/docs/specs/component-index|component-index.md]] owns.
+  The server marks the index stale only when it is `true`. Frame arrival is not the signal.
+- The Figma plugin computes `indexStale` PRE-attribution, over the raw `documentchange` batch, on
+  `change.node.type`. The change feed's `changes[]` answers a different question. Each consumer
+  reads it through its own masks. Suppose the server derived the flag from what survived that
+  reading. A session subtracts its own component writes, as it should. Those writes would then stop
+  marking that session's index stale. A component it had just created would be missing from its next
+  search. Staleness is about the index's agreement with the document, and every session's writes
+  change the document. The flag is therefore attribution-blind by design: one boolean, true for
+  every consumer, whoever wrote.
+- Not a second command. A second command would carry a single boolean. It would double the Figma
+  plugin's frame rate against the one token bucket the change feed is trying not to trip.
+- Not re-derived server-side. The gate tests the changed node's type. The server would have to infer
+  it from a record's `type`. That is a different predicate. It would silently change which edits
+  refresh the index. It would also move a type set component-index owns into the server.
 
 ## Data flow
 
@@ -2048,204 +2096,209 @@ flowchart TB
 
 Figma Plugin API and architecture facts that shape this design:
 
-- **Events fire only while the plugin runs.** No background delivery; no document version number,
-  revision, or mtime is readable. "Since last read" is inherently session-scoped.
-- **`documentchange` delivery is batched and unbounded.** The runtime does not call the callback
-  synchronously; it batches updates and hands them over on its own schedule, and that schedule can
-  defer a batch long past the exit of the command that caused it — seconds, with no documented ceiling
-  and none establishable by measurement, since sampling the prompt case can never bound the deferred
-  one. This is the fact that keys self-write membership on the **command**, which is indifferent to
-  how late its events arrive, rather than on a time bound the delivery has to land inside.
-- **`origin: 'LOCAL'` includes the plugin's own edits**, and carries no sender within them — which is
-  why attribution is source-side rather than origin-based, and why it has to be the *command* that
-  names the writer.
-- **`PropertyChange.properties` is an array** of `NodeChangeProperty` — hence the subtraction rule
+- Events fire only while the Figma plugin runs. There is no background delivery. No document version
+  number, revision, or mtime is readable. "Since last read" is inherently session-scoped.
+- `documentchange` delivery is batched and unbounded. The runtime does not call the callback
+  synchronously. It batches updates and hands them over on its own schedule. That schedule can defer
+  a batch by seconds, long past the exit of the command that caused it. No documented ceiling
+  exists, and none is establishable by measurement. That is because sampling the prompt case can
+  never bound the deferred one. This is the fact that keys self-write membership on the command. The
+  command is indifferent to how late its events arrive. Membership does not key on a time bound the
+  delivery has to land inside.
+- `origin: 'LOCAL'` includes the Figma plugin's own edits, and it carries no sender within them.
+  That is why attribution is source-side rather than origin-based. That is also why the command has
+  to be what names the writer.
+- `PropertyChange.properties` is an array of `NodeChangeProperty`. Hence the subtraction rule,
   rather than a whole-record drop.
-- **Deletes yield only `id` + `type` (+ `removed: true`)** (`RemovedNode`) — hence `name` is
-  best-effort and absent on delete, and hence a deleted node's structural neighbourhood must be
-  captured *before* the delete.
-- **Node resolution is asynchronous**, and the synchronous variant is deprecated and unusable under
-  dynamic-page document access. The `documentchange` handler is synchronous, so the filter performs
-  **no** node lookups: everything it needs is captured eagerly in the command path.
-- **A change hands over the node itself**, not merely its id — so reading a changed property's current
-  value, and walking `parent` to locate it, are property accesses on an object already in hand rather
-  than resolutions, and are available to the synchronous handler. That access can still throw (a node
-  on a page the runtime has not loaded), and the value it returns is the node's state **at handler
-  time**, which batching can place after the event that reported it. Both are why values and locators
-  are best-effort and fail toward absence.
-- **A removed node exposes no parent**, which is the same fact that leaves `name` absent on a delete —
-  so a delete can never carry a locator, and a deleted node's neighbourhood is knowable only if it was
-  captured before the delete.
-- **Style changes are part of `documentchange`** (STYLE_* subtypes) — no separate `stylechange`
-  listener; variable changes are not covered.
-- **A style's identity is its KEY, not its id string.** The id a command returns and the id the
-  event carries differ in their trailing segment — empty in the result (`S:<key>,`), the page id in
-  the event (`S:<key>,<pageId>`). Only the key is stable, so self-write matching and collapse key on
-  it. Node ids are exact and are never prefix-matched: `1:8` and `1:80` are different nodes.
-- **Inside an auto-layout frame a child cannot be freely positioned** — a drag or an arrow key
-  **reorders** it among its siblings. A user reorder therefore emits `parent` alongside the
-  positional properties, so `parent` is a cascade property, and one record can carry a structural
-  change and a positional one together.
-- **Undo/redo restores the original id**, and `documentchange` may not fire reliably on undo/redo in
-  some cases — a residual soft spot the re-read backstop covers.
-- **Nesting rule:** creating or deleting a parent emits one change for the top-level node only;
-  descendants are implied. Consumers that care walk the subtree.
-- **The relay is a dumb broadcaster with a per-socket token bucket** (50 frames/s, burst 100, silently
-  dropped), it re-broadcasts wholesale to every other channel member, and it **does not replay** to a
-  member that joins later. That is why the buffer is per-consumer, why the plugin accumulates instead
-  of emitting per event, and why a late-joining server takes its baseline anchor from the channel
-  registry rather than from a frame.
-- **There is no unicast, and no membership signal.** A frame addressed to a channel reaches every
-  member of it, and a `join` is announced to nobody — the plugin is never told that a consumer
-  arrived or left, and cannot enumerate them. So the plugin cannot tailor a frame to one consumer,
-  and cannot know whether a second one exists.
-- **Command frames are broadcast too.** A server's command to the plugin reaches every other member
-  of the channel, `meta.sessionId` included, so session ids already traverse the channel between
-  peers; carrying them in a push's `writers[]` discloses nothing the transport does not already
-  carry. It is also why a peer cannot derive attribution from what it overhears: params name chosen
-  ids, never created ones or a reflow closure.
-- **A single command switch serves every session.** Dispatches from different sessions interleave
-  through it and suspend at every `await`, so *which session is currently dispatching* is not a
-  well-defined ambient value — a writer must be carried by the dispatch, not read from a global.
-- **The relay validates and re-broadcasts the parsed frame**, so the meta schema is an allow-list: an
-  undeclared `meta` field is dropped in transit without error.
-- **The sandbox and the UI iframe are separate realms.** The sandbox owns the events; the UI owns the
-  socket, the channel and the register — so the connection nonce and the addressable identity are
-  stamped where the frame is built, in the UI.
+- A delete carries only `id` + `type` (+ `removed: true`) (`RemovedNode`). Hence `name` is
+  best-effort and absent on delete. Hence the Figma plugin must capture a deleted node's structural
+  neighbourhood before the delete.
+- Node resolution is asynchronous, and the synchronous variant is deprecated and unusable under
+  dynamic-page document access. The `documentchange` handler is synchronous, so the filter resolves
+  no ids. Everything it needs is captured eagerly in the command path.
+- A change hands over the node itself, not merely its id. So reading a changed property's current
+  value is a property access on an object already in hand, rather than a resolution. Walking
+  `parent` to locate the node is the same access. Both are available to the synchronous handler.
+  That access can still throw. One such access is a read of a node on a page the runtime has not
+  loaded. The value the access reads is the node's state at handler time. Batching can place that
+  handler time after the event that reported it. Both facts are why values and locators are
+  best-effort and fail toward absence.
+- A removed node exposes no parent. That is the same fact that leaves `name` absent on a delete. So
+  a delete can never carry a locator. A deleted node's neighbourhood is knowable only if the Figma
+  plugin captured it before the delete.
+- Style changes are part of `documentchange` (STYLE_* subtypes). There is no separate `stylechange`
+  listener. `documentchange` does not cover variable changes.
+- A style's identity is its KEY, not its id string. The id a command returns and the id the
+  event carries differ in their trailing segment. That segment is empty in the result (`S:<key>,`).
+  It is the page id in the event (`S:<key>,<pageId>`). Only the key is stable, so self-write
+  matching and collapse key on it. Node ids are exact and are never prefix-matched: `1:8` and `1:80`
+  are different nodes.
+- Inside an auto-layout frame a child cannot be freely positioned. A drag or an arrow key reorders
+  it among its siblings. A user reorder therefore carries `parent` alongside the positional
+  properties. So `parent` is a cascade property. One record can carry a structural change and a
+  positional one together.
+- Undo/redo restores the original id. `documentchange` may not fire reliably on undo/redo in
+  some cases. That is a residual soft spot the re-read backstop covers.
+- **Nesting rule:** creating or deleting a parent fires one change for the top-level node only.
+  Descendants are implied. Consumers that care walk the subtree.
+- The relay is a dumb broadcaster with a per-socket token bucket (50 frames/s, burst 100, silently
+  dropped). It re-broadcasts wholesale to every other channel member. It does not replay to a
+  member that joins later. That is why the buffer is per-consumer. That is why the Figma plugin
+  accumulates instead of pushing per event. That is why a late-joining server takes its baseline
+  anchor from the channel registry rather than from a frame.
+- There is no unicast, and no membership signal. A frame addressed to a channel reaches every
+  member of it, and a `join` is announced to nobody. The Figma plugin is never told that a consumer
+  arrived or left, and it cannot enumerate them. So the Figma plugin cannot tailor a frame to one
+  consumer. It cannot know whether a second one exists.
+- The relay broadcasts command frames too. A server's command to the Figma plugin reaches every
+  other member of the channel, `meta.sessionId` included. So session ids already traverse the
+  channel between peers. Carrying them in a push's `writers[]` discloses nothing the transport does
+  not already carry. It is also why a peer cannot derive attribution from what it overhears. Params
+  name chosen ids, never created ones or a reflow closure.
+- A single command switch serves every session. Dispatches from different sessions interleave
+  through it and suspend at every `await`. So *which session is currently dispatching* is not a
+  well-defined ambient value. A writer must be carried by the dispatch, not read from a global.
+- The relay validates and re-broadcasts the parsed frame, so the meta schema is an allow-list. The
+  relay drops an undeclared `meta` field in transit without error.
+- The sandbox and the UI iframe are separate realms. The sandbox owns the events. The UI owns the
+  socket, the channel and the register. So the UI iframe stamps the connection nonce and the
+  addressable identity where it builds the frame.
 
 ## Limitations (honesty — T7)
 
 - **Best-effort, not exhaustive.** The relay silently drops frames over its rate limit. A `seq` gap
-  converts a drop into a detected `gap` — but only once a later frame arrives on the same connection.
-  **A drop of the last frame of a burst, with no successor, stays invisible** until the next connection
-  event; the count silently under-reports until then. A large manual editing session should be treated
-  with suspicion; the real guard is that acting on a deleted node fails loudly.
-- **The accumulator can discard, and says so.** At the last stage of its cap it evicts the oldest
-  distinct id and reports `overflow`, which breaks the baseline. It never discards *silently*.
-- **A writer past `WRITERS_CAP` is mislabelled, not only over-reported.** A frame names at most
-  `WRITERS_CAP` writers; a session beyond that wins no bit, so its records go out unattributed. Every
-  consumer keeps them, which is the safe direction — but an unattributed record carries the **empty**
-  writer key, which is the user's, so that session's work merges into an adjacent user run instead of
-  opening its own. A run boundary is lost for that flush and `src` reads as the user rather than as an
-  agent. It takes that many sessions writing inside one flush window to reach, and minting the table
-  per frame keeps it a per-flush accident rather than a state.
-- **A session's own build can break its own baseline.** Every write crosses the wire, so `ACCUM_CAP`
-  is spent by the agent's building as well as the user's editing, and build size has no bound. Run
-  merging absorbs the run-heavy shape without arming anything, but a build that touches enough
-  **distinct ids** inside one flush window exhausts that stage too and reports `overflow`, and the
-  resulting `gap` obliges a re-read from every consumer — the builder included, over the file it has
-  just written. This is the one operation the design makes able to break the baseline of the session
-  that caused it, and the escalation raises the threshold rather than removing it.
-- **Attribution has two silent-loss residuals**, both for as long as the causing command is retained
-  and both scoped to the sessions that caused them: an edit on the very node a session is writing,
-  and **a move or resize of a node inside its reflow closure** — an ancestor in a hug chain, one of
-  that ancestor's children, or a descendant of a node it touched. Both are dropped for a session
-  holding the corresponding bit. A session whose masks are clear of the node still receives them, but
-  *"every other session"* would overstate it: reflow closures overlap, so where two sessions are
-  working in one auto-layout parent both hold every child of it in `rf`, and a user's geometry edit on
-  a shared child is dropped for both. Source-side attribution cannot eliminate either without
-  before/after values it does not have; everywhere else it fails toward over-reporting rather than
-  silence.
-- **A cascade with several writers cannot always be attributed.** Masks are per record, not per
-  property. Where two sessions' reflow closures overlap — the shared auto-layout parent above — a
-  user's move of a node inside both is explained away by each of them independently, and coalescing
-  aggravates it: one `documentchange` batch can carry two sessions' reflows and the user's edit on one
-  node as a single record, so the loss needs no coincidence of timing to occur, only overlapping
-  closures. The loss is visible to a third session, or on the user's next distinct edit. Resolving it
-  would need per-property causation, which requires a table from every tool's expression-object params
-  to `NodeChangeProperty` names — the same enormous, drift-prone mapping the design refuses for the
-  whole-record drop, defeated the same way by T8's grammar. So the honest statement is that with N
-  writers a cascade is attributable to the *set* of sessions whose closures contain the node, and no
-  further. What the design does buy back is the deliberate write: a record another session's `by`
-  names is kept whole (see Subtraction at ingest), so only an *unclaimed* geometry change can be lost
-  this way.
-- **Retention reaches past the command it belongs to.** An edit to a node a session touched within its
-  own last `RETAINED_COMMANDS` dispatches — or, once it stops dispatching, before it has been idle for
-  `RETENTION_CEILING_MS` — is attributed to that session and dropped for it. The reach that lets a
-  deferred event find its own command is the same reach that claims a user's edit to a node the agent
-  recently worked on; the two are one mechanism and cannot be separated at source. A peer's activity
-  does not shorten that reach, because the ring is that writer's own; only `RETAINED_WRITERS` couples
-  the sessions, and it releases the longest-idle writer's whole set at once, which returns *its* own
-  deferred work to it as foreign. The sharpest case is **undo**: undo restores the original id, so a
-  user undoing a node the agent just created emits a `delete` on a claimed id and is dropped. The
-  consequence there is not an under-count but a **stale reference** — the agent goes on believing a
-  node exists that no longer does, which is the failure the loud `NODE_NOT_FOUND` remains the guard
-  for.
-- **The retention ceiling is a wall-clock bound, and delivery has no proven one.** A batch deferred
-  past the idle release is admitted as a user edit — the agent's own work reported back to it. The
-  ceiling is sized above the deferral the runtime is known to permit, but it cannot be raised freely,
-  because the same constant sets how long a user's post-hand-over edits stay invisible. This is the
-  one place the design still rests on delivery being eventually prompt.
-- **The `select` slot can carry the agent's own selection, and is suppressed more with company.** A
+  converts a drop into a detected `gap`, but only once a later frame arrives on the same connection.
+  A drop of the last frame of a burst, with no successor, stays invisible until the next connection
+  event. The count silently under-reports until then. A large manual editing session should be
+  treated with suspicion. The real guard is that acting on a removed node fails loudly.
+- The accumulator can discard, and says so. At the last stage of its cap it evicts the oldest
+  distinct id and reports `overflow`, which breaks the baseline. It never discards silently.
+- A writer past `WRITERS_CAP` is mislabelled, not only over-reported. A frame names at most
+  `WRITERS_CAP` writers. A session beyond that wins no bit, so its records leave unattributed. Every
+  consumer keeps them, which is the safe direction. But an unattributed record carries the empty
+  writer key, which is the user's. So that session's work merges into an adjacent user run instead
+  of opening its own. A run boundary is lost for that flush, and `src` reads as the user rather than
+  as an agent. It takes that many sessions writing inside one flush window to reach. Minting the
+  table per frame keeps it a per-flush accident rather than a state.
+- A session's own build can break its own baseline. Every write crosses the wire. So the agent's
+  building spends `ACCUM_CAP` as well as the user's editing, and build size has no bound. Run
+  merging absorbs the run-heavy shape without arming anything. But a build that touches enough
+  distinct ids inside one flush window exhausts that stage too, and it reports `overflow`. The
+  resulting `gap` obliges a re-read from every consumer. That includes the builder, over the file it
+  has just written. This is the one operation the design makes able to break the baseline of the
+  session that caused it. The escalation raises the threshold rather than removing it.
+- Attribution has two silent-loss residuals. Both last for as long as the causing command is
+  retained, and both are scoped to the sessions that caused them. The first is an edit on the very
+  node a session is writing. The second is a move or resize of a node inside its reflow closure.
+  That node is an ancestor in a hug chain, one of that ancestor's children, or a descendant of a
+  node the session touched. Both are dropped for a session holding the corresponding bit. A session
+  whose masks are clear of the node still receives them. But *"every other session"* would overstate
+  it. Reflow closures overlap. So where two sessions are working in one auto-layout parent both hold
+  every child of it in `rf`. A user's geometry edit on a shared child is dropped for both.
+  Source-side attribution cannot eliminate either without before/after values it does not have.
+  Everywhere else it fails toward over-reporting rather than silence.
+- A cascade with several writers cannot always be attributed. Masks are per record, not per
+  property. Where two sessions' reflow closures overlap, each of them explains away a user's move of
+  a node inside both, independently. The shared auto-layout parent above is such an overlap.
+  Coalescing aggravates it. One `documentchange` batch can carry two sessions' reflows and the
+  user's edit on one node as a single record. So the loss needs no coincidence of timing to occur,
+  only overlapping closures. The loss is visible to a third session, or on the user's next distinct
+  edit. Resolving it would need per-property causation. That needs a table from every tool's
+  expression-object params to `NodeChangeProperty` names. It is the same mapping the design refuses
+  for the whole-record drop. Such a table is enormous and drift-prone. T8's grammar defeats it the
+  same way. So the honest statement is this. With N writers a cascade is attributable to the set of
+  sessions whose closures contain the node, and no further. The design does keep the deliberate
+  write. The server keeps a record that another session's `by` names whole (see Subtraction at
+  ingest). So only an unclaimed geometry change can be lost this way.
+- Retention reaches past the command it belongs to. An edit to a node a session touched is
+  attributed to that session and dropped for it. That holds within that session's own last
+  `RETAINED_COMMANDS` dispatches. Once the session stops dispatching, it holds until that session
+  has been idle for `RETENTION_CEILING_MS`. One reach lets a deferred event find its own command.
+  The same reach claims a user's edit to a node the agent recently worked on. The two are one
+  mechanism and cannot be separated at source. A peer's activity does not shorten that reach,
+  because the ring is that writer's own. Only `RETAINED_WRITERS` couples the sessions. It releases
+  the longest-idle writer's whole set at once. That returns the writer's own deferred work to it as
+  foreign. The sharpest case is undo. Undo restores the original id. So a user's undo of a node the
+  agent just created fires a `delete` on a claimed id. The server drops it. The consequence there is
+  not an under-count but a **stale reference**. The agent continues to believe a node exists that no
+  longer does. That is the failure the loud `NODE_NOT_FOUND` remains the guard for.
+- The retention ceiling is a wall-clock bound, and delivery has no proven one. The attributor admits
+  a batch deferred past the idle release as a user edit. That is the agent's own work reported back
+  to it. The ceiling is sized above the deferral the runtime is known to permit. But it cannot be
+  raised freely, because the same constant sets how long a user's post-hand-over edits stay
+  invisible. This is the one place the design still rests on delivery being eventually prompt.
+- The `select` slot can carry the agent's own selection, and is suppressed more with company. A
   `select` record has no id to attribute on, so it is suppressed only while some dispatch is in
-  flight; a selection change a session itself caused, delivered after its command exits, is recorded
+  flight. A selection change a session itself caused, delivered after its command exits, is recorded
   as somebody else's. With more sessions on the file the in-flight window is open more of the time,
   so more genuine selection changes are dropped as well. The slot is latest-wins context and never
-  counts toward `pending_edits`, so the count cannot inflate — but `select` may describe where *an
-  agent* last worked rather than where the user is, and may go unreported on a busy file.
-- **Offline edits are invisible.** Every *detected* disconnect is surfaced, but edits made while the
-  plugin was closed are reported only as a broken baseline, never reconstructed.
-- **An unsaved file's identity does not survive a plugin reload.** Its buffer and count file are
-  orphaned and its history restarts as a new file.
-- **Two concurrent unattributed sessions share one count file — and one writer.** With no `sessionId`
-  to key on, both write the sentinel last-writer-wins and either may migrate it away on adoption, so
-  the count either side reads can be mis-scaled or briefly absent (see Fallback); and because they
-  also share the reserved writer name, each subtracts the other's records as its own and neither sees
-  the other's work. This is the one configuration in which a second agent stays invisible, and it is
-  reached only when the identity hook is absent for both. Never a data hazard — the value selects a
-  path and a mask, and grants no access.
-- **A co-agent's build arrives as a flood, honestly counted.** A session that creates several hundred
+  counts toward `pending_edits`, so the count cannot inflate. But `select` may describe where an
+  agent last worked rather than where the user is, and it may go unreported on a busy file.
+- Offline edits are invisible. The change feed reports every detected disconnect. But it reports
+  edits made while the Figma plugin was closed only as a broken baseline. It never reconstructs
+  them.
+- An unsaved file's identity does not survive a Figma plugin reload. Its buffer and count file are
+  orphaned, and its history restarts as a new file.
+- Two concurrent unattributed sessions share one count file, and one writer. With no `sessionId` to
+  key on, both write the sentinel last-writer-wins. Either may migrate it away on adoption. So the
+  count either side reads can be mis-scaled or briefly absent (see Fallback). They also share the
+  reserved writer name. Because of that, each subtracts the other's records as its own, and neither
+  sees the other's work. This is the one configuration in which a second agent stays invisible. It
+  is reached only when the identity hook is absent for both. Never a data hazard. The value selects
+  a path and a mask, and grants no access.
+- A co-agent's build arrives as a flood, honestly counted. A session that creates several hundred
   nodes leaves several hundred pending things in every other session's buffer. The count is true and
-  the drain stays bounded, so the records come back `limit` at a time, with `remaining` naming the
-  frames they fall under — the sensible response to a large foreign count is to re-read the affected
-  region rather than consume the list, and that judgement is tool usage, not something the feed
-  decides. `remaining` makes the region nameable; it does not make the choice.
-- **`mine` is evidence in one direction.** A property listed there is proof that this session's write
-  reached the document, because the runtime emitted a change for it, and a folded record pairing it
-  with `props` is proof that a foreign run followed — the projection reports a property only when its
-  last writer is foreign, so the pairing cannot arise the other way round. A property *not* listed is
-  not proof of the opposite: the shadow may have been released under `BUFFER_CAP`'s first stage, lost
-  with the buffer on a reconnect, or never recorded because the write predates the buffer. So `mine`
-  upgrades *unknown* to *superseded* and never upgrades anything to *never landed* — which is the
-  useful direction, since a write believed lost is re-issued and a write wrongly believed to have
-  landed is not.
-- **Subtraction costs the subtractor a little memory.** A session's own writes are never reported, but
-  they are not free either: each leaves a self run of short strings on the id it touched, which is the
-  price of being able to say *superseded* rather than *unknown*. It is bounded by `BUFFER_CAP`, whose
-  first stage releases shadows before anything else and does so silently — so under pressure the
-  answer degrades to the one the design would have given without it.
-- **Values are the node's state at capture, not at the event.** Batched delivery means the value read
-  when a change surfaces can already include a later change — one the feed will also report. Within a
-  run the final value still converges, because the run's value is last-writer-wins over the same
-  property; what is unavailable is the intermediate reading a fast alternation passed through. A drain
-  therefore describes where the document arrived, never every step it took.
-- **A value withheld is indistinguishable from one that could not be read.** A property in `props` and
-  not in `set` may have been too large, over the record's budget, past the response's budget, or on a
-  node whose access threw. All four say the same thing to the reader — *re-read this* — and
-  distinguishing them would spend a field per property to change nothing the agent does.
-- **The run cap loses order, silently.** Beyond `RUNS_PER_ID_CAP` an id's two oldest adjacent foreign
-  runs merge, and the folded view cannot show it; the runs view flags the survivor `merged`, whichever
-  layer performed the merge, since the flag rides the wire. No change and no value is
-  lost, so the baseline stays intact — but a reader asking *who set this first* about a heavily
-  contested node can be told only *one of these writers*. Deliberate: the alternative is either an
-  unbounded history per id or the loss of a change, and the design will spend order before it spends
+  the drain stays bounded. So the drain returns the records `limit` at a time, with `remaining`
+  naming the frames that hold them. The sensible response to a large foreign count is to re-read the
+  affected region rather than consume the list. That judgement is tool usage, not something the
+  change feed decides. `remaining` makes the region nameable. It does not make the choice.
+- `mine` is evidence in one direction. A property listed there is proof that this session's write
+  reached the document, because the runtime fired a change for it. A folded record pairing it with
+  `props` is proof that a foreign run followed. The projection reports a property only when its last
+  writer is foreign, so the pairing cannot arise the other way round. A property not listed is not
+  proof of the opposite. The shadow may have been released under `BUFFER_CAP`'s first stage, lost
+  with the buffer on a reconnect, or never recorded. That last case happens because the write
+  predates the buffer. So `mine` upgrades *unknown* to *superseded* and never upgrades anything to
+  *never landed*. That is the useful direction, because a write believed lost is re-issued and a
+  write wrongly believed to have landed is not.
+- Subtraction costs the subtractor a little memory. The drain never reports a session's own writes,
+  but they are not free either. Each one leaves a self run of short strings on the id it touched.
+  That is the price of being able to say *superseded* rather than *unknown*. `BUFFER_CAP` bounds it.
+  Its first stage releases shadows before anything else, and it does so silently. So under pressure
+  the answer degrades to the one the design would have given without it.
+- Values are the node's state at capture, not at the event. Batched delivery means the value read
+  when a change arrives can already include a later change. The change feed will also report that
+  later change. Within a run the final value still converges, because the run's value is
+  last-writer-wins over the same property. The intermediate reading inside a fast alternation is
+  unavailable. A drain therefore describes where the document arrived, never every step it took.
+- A value withheld is indistinguishable from one that could not be read. Four causes put a property
+  in `props` and not in `set`. The value may have been too large, over the record's budget, past the
+  response's budget, or on a node whose access threw. All four say the same thing to the reader:
+  *re-read this*. Distinguishing them would spend a field per property to change nothing the agent
+  does.
+- The run cap loses order, silently. Beyond `RUNS_PER_ID_CAP` an id's two oldest adjacent foreign
+  runs merge, and the folded view cannot report it. The runs view marks the survivor `merged`,
+  whichever layer merged the runs, because the flag rides the wire. No change and no value is lost,
+  so the baseline stays intact. But a reader asking *who set this first* about a heavily contested
+  node can be told only *one of these writers*. That is deliberate. The alternative is either an
+  unbounded history per id or the loss of a change. The design will spend order before it spends
   either.
-- **The folded `src` is conjunctive, so it can under-label another agent's work.** A record whose runs
+- The folded `src` is conjunctive, so it can under-label another agent's work. A record whose runs
   include both a foreign agent and the user carries no `src`, reading as *the user may have done
   this*. That is the direction that obliges more care, and it costs a foreign agent's write its label
-  whenever a user edit shares the entry. `detail: 'runs'` recovers it; the folded view will not
+  whenever a user edit shares the entry. `detail: 'runs'` recovers it. The folded view will not
   guess.
-- **A delete locates itself only if something earlier did.** A `RemovedNode` has no parent, so a
-  delete carries no `pg` / `fr` of its own. Where the buffer already holds an entry for that id — an
-  earlier run on the same node established the locator, and the collapse keeps the latest defined
-  value — the delete inherits it and buckets normally. Where the node's first appearance in the buffer
-  *is* its deletion, it falls into `remaining.other`. So the map of where to look is weakest about the
-  change class that matters most, and a drain dominated by deletions of nodes the reader never saw
-  change degrades toward a bare count. Recovering that case would need the neighbourhood captured
-  before every delete, for every node, against no command that named it.
-- **Attribution is checkable without a human; event shape is not.** A second session produces foreign
-  writes by construction, so the attribution rules can be exercised end to end without anyone at the
-  keyboard. It does not reproduce how a *person's* edits reach the runtime — an arrow key inside an
-  auto-layout frame reorders a child and emits `parent` alongside the positional properties, a shape
-  no command dispatch produces. Confidence in the masks is therefore transferable; confidence in the
-  handling of human event shapes is not.
+- A delete locates itself only if something earlier did. A `RemovedNode` has no parent, so a
+  delete carries no `pg` / `fr` of its own. Where the buffer already holds an entry for that id, the
+  delete inherits the locator and buckets normally. An earlier run on the same node established that
+  locator, and the collapse keeps the latest defined value. Where the node's first appearance in the
+  buffer is its deletion, it falls into `remaining.other`. So the map of where to look is weakest
+  about the change class that matters most. A drain dominated by deletions of nodes the reader never
+  saw change degrades toward a bare count. Recovering that case would need the neighbourhood
+  captured before every delete, for every node, against no command that named it.
+- Attribution is checkable without a human. Event shape is not. A second session's writes are
+  foreign by construction. So the attribution rules can be exercised end to end without anyone at
+  the keyboard. That does not reproduce how a person's edits reach the runtime. An arrow key inside
+  an auto-layout frame reorders a child and carries `parent` alongside the positional properties. No
+  command dispatch causes that shape. Confidence in the masks is therefore transferable. Confidence
+  in the handling of human event shapes is not.
