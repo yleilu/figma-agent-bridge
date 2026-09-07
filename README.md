@@ -39,12 +39,9 @@ See [docs/specs/tool-surface.md](docs/specs/tool-surface.md) for the full tool c
 
 ## Install
 
-> **Not live yet.** The Claude Code plugin and the standalone server both resolve
-> from the `figma-agent-bridge` npm package. That package today is only a
-> name-reservation stub (`0.0.1`). Its own description says the real package
-> "ships from 0.3.0 onward." Routes **R1** and **R3** below are accurate to the
-> design. They are not accurate to what you can run today. **R2** (manual / from
-> source) works right now, since it never touches the published package.
+The Claude Code plugin and the standalone server both resolve from the
+`figma-agent-bridge` package on npm. Each GitHub release carries the matching
+`figma-plugin.zip`. All three routes below work today.
 
 Every route needs [Bun](https://bun.sh) and the Figma desktop app. A Figma plugin
 arrives by manifest import. The browser cannot import a manifest.
@@ -116,6 +113,7 @@ Working on this repo directly, or running from a local clone:
 5. Open the Figma plugin from a Figma design file. It connects on its own.
 
 Repo scripts: `bun run test`, `bun run typecheck`, `bun run lint`, `bun run format`.
+`bun run verify` runs the CI gate: lint, typecheck, the tests, and the template check.
 
 ### R3. Standalone MCP server — any MCP client
 
@@ -124,7 +122,8 @@ registers the server by hand. It delivers the raw tool surface only, with no
 skills, agents, or hooks. So it is not equivalent to R1.
 
 1. Point your MCP client's server configuration at the published package's `bin`
-   entry. Bun's package runner starts it, at a pinned exact version:
+   entry. Bun's package runner starts it, at a pinned exact version. The version
+   is the tag of a GitHub release without the `v`:
 
    ```json
    {
@@ -181,7 +180,8 @@ public. Neither one is offered. See
 
 ## Status
 
-Actively developed, pre-1.0. Breaking changes are possible.
+Actively developed, pre-1.0. Breaking changes are possible. Releases ship on npm
+and on this repository's [releases page](https://github.com/yleilu/figma-agent-bridge/releases).
 
 ## Acknowledgments
 
