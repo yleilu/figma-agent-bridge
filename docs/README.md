@@ -35,7 +35,7 @@ skill for the full procedure.
 
 | Path | Job | Not for |
 |---|---|---|
-| `principles.md` | the governing rules (B1-B3, T1-T10, P1) and why each exists | mechanism — that lives in specs |
+| `principles.md` | the governing rules (principles 1-14) and why each exists | mechanism — that lives in specs |
 | `specs/` | how each part is designed to behave. One subject per file | status, progress, or what is built |
 | `architecture.md` | cross-cutting mechanism: package layout, transport, write semantics | per-feature design |
 | `vocabulary.md` | the verb and noun tables every doc uses | content rules, which live in principles and specs |

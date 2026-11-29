@@ -33,7 +33,7 @@ bootstrap: the App, the ruleset, the trusted publisher.
 - [ ] The release pull request goes from `dev` into `main`. Its title is `release: <one line>`.
       Its body carries **Highlights**, **Breaking changes** and **Upgrade notes**. Write `none`
       in **Breaking changes** when there are none.
-- [ ] Exactly one label. Read §6.5 before you choose it. Under principle B2 a breaking
+- [ ] Exactly one label. Read §6.5 before you choose it. Under principle 2 a breaking
       change is `release:minor`, never `release:major`. The label names the number it moves,
       not the size of the change.
 - [ ] A non-empty **Breaking changes** section and the `release:minor` label imply each

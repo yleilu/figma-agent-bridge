@@ -17,7 +17,7 @@ related:
 # figma-agent-bridge — Architecture
 
 > This doc obeys [[figma-bridge/docs/principles|the principles]]. This doc holds
-> the mechanism the principles' "Where mechanism lives" footer deliberately defers here. The
+> the mechanism the principles' preamble deliberately defers here. The
 > [[figma-bridge/docs/specs/tool-surface|specs]] hold the per-tool contracts. This doc does
 > not. This doc is the map of how the system is built.
 
@@ -38,7 +38,7 @@ flowchart LR
    shared Zod schemas validate the params.
 2. **MCP server → relay.** The server parses expressions into Figma-ready values. See below.
    The server wraps the work as a `{ id, command, params }` message. It sends the message over
-   its WebSocket to the relay, on the target file's channel. One file, one channel (B3).
+   its WebSocket to the relay, on the target file's channel. One file, one channel (principle 3).
 3. **Relay → Figma plugin.** The relay is dumb pub/sub. It broadcasts the message to every
    client on that channel. The paired Figma plugin is the one that receives it.
 4. **Figma plugin → Figma.** The Figma plugin's UI iframe forwards the command to `code.ts`.
@@ -49,9 +49,9 @@ flowchart LR
    server matches the `id` to the pending request. The server resolves the agent's tool call.
 
 The request path realizes the three layers of [[figma-bridge/docs/principles|the principles]].
-The **bridge** is the server transport, the relay and the Figma plugin (B1). The **tool
-layer** is the server's MCP tools (T1–T8). The **plugin layer** holds skills, agents and
-commands. It sits above the agent, and it is out of band of this request path (P1).
+The **bridge** is the server transport, the relay and the Figma plugin (principle 1). The **tool
+layer** is the server's MCP tools (principles 4-11). The **plugin layer** holds skills, agents and
+commands. It sits above the agent, and it is out of band of this request path (principle 14).
 
 ## The packages
 
@@ -69,7 +69,7 @@ roster: a package exists here iff it exists there.
 | `cli` | — | Cloud/headless client. Stub for now. |
 
 > Note the deliberate naming split from the principles. The **Figma plugin** here is part of
-> the bridge. The **plugin layer** (P1) means the Claude Code plugin: skills, agents and
+> the bridge. The **plugin layer** (principle 14) means the Claude Code plugin: skills, agents and
 > commands. The Claude Code plugin is not a package in this repo.
 
 ## Mechanism (demoted from the principles)
@@ -84,7 +84,7 @@ deprecated synchronous accessors. Every command handler is therefore async end t
 
 ### The server parses; the plugin only assigns
 The server parses the [[figma-bridge/docs/specs/expression-formats|single expression grammar]]
-(T8) once, server-side, before anything crosses the wire. Colors, fonts, effects, layout,
+(principle 11) once, server-side, before anything crosses the wire. Colors, fonts, effects, layout,
 sizing, constraints, strokes, and text all become concrete Figma-ready values in the MCP
 server. `code.ts` receives those values and assigns them to nodes. It never interprets an
 expression string. This keeps the QuickJS main thread thin. It also keeps one grammar with one
@@ -103,7 +103,7 @@ pending-request map keyed by `requestId`. The server matches each response back 
 `requestId`. The response resolves the originating promise. On `error` the response rejects
 it.
 
-**One file, one channel (B3).** Each connected file's Figma plugin is on its own channel,
+**One file, one channel (principle 3).** Each connected file's Figma plugin is on its own channel,
 keyed by the file's `fileKey`. The connected files do not share one channel. The prior design
 stored one `channel-id` in `figma.clientStorage`. That store is per-user, and every open file
 shares it. So every file's Figma plugin rejoined the same channel, and a command broadcast to
@@ -117,7 +117,7 @@ its entry. The socket's `close` removes the entry. A missed heartbeat (`removeCl
 it too. So "which files are available" is a transport fact the relay already owns. No Figma
 focus/active-file API is involved. None exists. The agent reads this set to choose a target.
 
-**Identity guard (B3).** A command carries its `meta.fileKey`. The Figma plugin refuses to run
+**Identity guard (principle 3).** A command carries its `meta.fileKey`. The Figma plugin refuses to run
 the command when `figma.fileKey` does not match. So even a stale registry entry can never land
 a write in the wrong file. When the target `fileKey` is not in the registry, the command
 fails. The agent is asked to choose. The command is never silently retargeted to another
@@ -136,5 +136,5 @@ listens (`ensure-relay.ts`).
 
 ### Error and result contract
 Every reply is `{ id, result }` or `{ id, error }`. The shape is uniform, and it is forwarded
-faithfully (B1). The relay never rewrites payloads. The server reports results and typed
+faithfully (principle 1). The relay never rewrites payloads. The server reports results and typed
 errors to the agent. The server does not interpret what a node means.

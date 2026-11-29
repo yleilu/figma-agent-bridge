@@ -21,15 +21,49 @@ related:
 
 # Request Envelope & Metadata
 
-> This spec obeys [[figma-bridge/docs/principles|the principles]]. This is **mechanism**, not policy.
-> It defines the wire envelope and the request-metadata (`meta`) plane. The envelope and the plane
-> carry **B1**'s uniform contract and **B3**'s per-file addressing. At connection level they also
-> carry **B2**'s version handshake. [[figma-bridge/docs/specs/overview|overview.md]] owns the
-> addressing policy: a per-call `fileKey`, never a guess. This spec owns how that identity rides the
-> wire, and how the ambient request headers ride it. One fact, one place: the specs that use a field
-> defined here reference it, and never redefine it.
+## Requirements
 
-## Overview
+### Purpose
+This spec defines the wire envelope and the request-metadata (`meta`) plane: how the file identity
+and the ambient request headers ride each frame between the server and the Figma plugin.
+
+### Intent
+1. A value that the agent chooses must be a tool param. A value that the server or the platform
+   provides must be a header in `meta`, and the agent never authors it.
+2. The identity hook must write the identity fields last, so that it overwrites any value that the
+   agent supplied.
+3. Exactly one `PreToolUse` hook must write the identity fields. The injection must never be split
+   across two hooks.
+4. The server must remember the first non-empty injected `sessionId` for the life of the process.
+   It must use that value, not the arguments field, for its own writes.
+5. The identity headers must carry the platform's own ids (`session_id`, `agent_id`, `agent_type`)
+   unchanged, so that a consumer matches the ids of the lifecycle hooks with no mapping table.
+6. Each `meta` field that this spec defines must reach the far side of the relay. The shapes in
+   this spec and `metaSchema` must change together.
+7. Each identity field must appear once on the wire, in `meta`, never also in the forwarded
+   `params`.
+8. The server must mint `requestId` for each request, unique across all channels, and use it only
+   for correlation. The agent never sees it.
+9. `epoch` must name one Figma plugin connection. The UI iframe mints a new value on each register
+   or reconnect, and the value rides the `register` frame and every push frame. A consumer must
+   compare it for equality only.
+10. A push must carry a per-connection `seq` that starts at `0` and increments by one per frame, so
+    that a consumer detects a dropped frame.
+11. A push must carry no `sessionId`, no `agentId`, no `agentType` and no `requestId`.
+
+## Design
+
+This spec obeys [[figma-bridge/docs/principles|the principles]]. This is **mechanism**, not policy.
+The envelope and the plane carry **principle 1**'s uniform contract and **principle 3**'s per-file addressing. At
+connection level they also carry **principle 2**'s version handshake.
+[[figma-bridge/docs/specs/overview|overview.md]] owns the addressing policy: a per-call `fileKey`,
+never a guess. This spec owns how that identity rides the wire, and how the ambient request headers
+ride it. One fact, one place: the specs that use a field defined here reference it, and never
+redefine it.
+
+### Overview
+
+Serves intent 1.
 
 Every command the server sends to a file's Figma plugin is one JSON frame. Every reply and every push
 back is one JSON frame too. Two kinds of information ride that frame, and the split between them is
@@ -44,29 +78,38 @@ the whole point. It is the same split as an HTTP request's **body vs. headers**:
 One rule makes this clean. **A value is a param if the agent chooses it. It is a header if the
 server or the platform provides it.** Everything below follows from that one distinction.
 
-## The taxonomy
+### The taxonomy
 
-### Per-request `meta` — rides every command
+Serves intents 1, 8 and 9.
+
+#### Per-request `meta` — rides every command
+
+Serves intents 1, 5 and 8.
 
 | Field | Kind | Generator · when · how | Consumers |
 |---|---|---|---|
-| `fileKey` | **param** (agent-selected) | an existing file identity the agent picks per call, sent in `arguments` | relay channel routing, plugin B3 guard, per-file index / change-feed buffers |
+| `fileKey` | **param** (agent-selected) | an existing file identity the agent picks per call, sent in `arguments` | relay channel routing, plugin principle 3 guard, per-file index / change-feed buffers |
 | `sessionId` | **header** (platform, hook-injected — **reserved, agent never sets**) | the Claude Code `session_id`, injected into each call's `arguments` by a `PreToolUse` hook (see Sourcing) | the change-feed **count-file path** ([[figma-bridge/docs/specs/change-feed|change-feed.md]]); per-agent status identity **when no `agentId`** (top-level agent) |
 | `agentId` | **header** (platform, hook-injected — **reserved, agent never sets**) | the Claude Code `agent_id`, injected by the **same** `PreToolUse` hook alongside `sessionId`; **present only for subagent-originated calls** — absent for the top-level agent | per-agent status identity (a subagent's row key) — consumer owns the keying policy |
 | `agentType` | **header** (platform, hook-injected — **reserved, agent never sets**) | the Claude Code `agent_type` (e.g. `"Explore"`), injected by the same hook alongside `agentId`; same subagent-only presence | default display label for a per-agent status row |
 | `requestId` | **header** (server) | `genId('cmd')`, per request — the correlation id | request↔reply correlation (the pending map) |
 
-### Connection-level — established once, **never** per-request
+#### Connection-level — established once, **never** per-request
+
+Serves intent 9 and [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] intent 4.
 
 | Field | Where it lives |
 |---|---|
-| `appVersion` | The **B2 handshake** at register. The comparison is on major.minor. A skew fails the connection loudly. See [[figma-bridge/docs/specs/version-handshake]]. Not a per-request header. |
+| `appVersion` | The **principle 2 handshake** at register. The comparison is on major.minor. A skew fails the connection loudly. See [[figma-bridge/docs/specs/version-handshake]]. Not a per-request header. |
 | `epoch` | A plugin **connection nonce**, minted on each `register`/reconnect and **compared for equality only**; published on the `register` frame *and* on every push frame's `meta`. Defined below. |
 | `channel` | Derived from `fileKey` (`file-<fileKey>`, or a random session channel for unsaved files); the relay's transport routing layer, not agent-facing. |
 
-## The wire envelope
+### The wire envelope
 
-`CommandMessage` carries a `meta` block, which generalizes the earlier flat `targetFileKey`:
+Serves intents 6, 7, 10 and 11. The principle 3 guard and the push identity serve
+[[figma-bridge/docs/specs/overview|overview.md]] intents 6 and 8.
+
+`CommandMessage` carries a `meta` block:
 
 ```
 // command  (server → plugin)
@@ -85,15 +128,13 @@ server or the platform provides it.** Everything below follows from that one dis
   no warning, and the field does not exist on the wire. The shapes above and that schema therefore
   change together. The relay forwards `params` whole, and `params` is a free record, so a body field
   needs no schema change.
-- `meta.fileKey` replaces `targetFileKey`. The Figma plugin reads it for its **B3 identity
-  guard**. That guard refuses a command whose `meta.fileKey` ≠ its own `figma.fileKey`.
+- The Figma plugin reads `meta.fileKey` for its **principle 3 identity guard**. That guard refuses a command whose `meta.fileKey` ≠ its own `figma.fileKey`.
 - The wrapper moves the identity fields out of the forwarded `params` and into `meta`. Those
   fields are `fileKey`, `sessionId` and, when present, `agentId` and `agentType`. Each field appears
   once, so an agent-set `params.fileKey` can never diverge from `meta.fileKey`.
 - `requestId` correlates a reply to its command. The server keys the pending map by `requestId`. The
-  reply changes today's flat frame `id` to `meta.requestId`. That is a coordinated plugin-side
-  change, not a server-only refactor. Both sides adopt it atomically, and the B2 handshake guards
-  the skew.
+  reply carries it as `meta.requestId`, not as a flat frame `id`. Both sides adopt that shape
+  atomically, and the principle 2 handshake guards the skew.
 - On a push, `meta.fileKey` carries the addressable file identity, the `synthKey`. The `synthKey`
   is `fileKey` when the file is saved. It is the Figma plugin's `channel` when the file is not saved.
   [[figma-bridge/docs/specs/overview|overview.md]] defines it. `meta.fileKey` does not carry raw
@@ -111,12 +152,14 @@ server or the platform provides it.** Everything below follows from that one dis
   writes from a user's writes cannot read the identity from the frame (see
   [[figma-bridge/docs/specs/change-feed|change-feed.md]]).
 
-## `fileKey` — the one param
+### `fileKey` — the one param
+
+Serves intent 1 and [[figma-bridge/docs/specs/overview|overview.md]] intent 5.
 
 `fileKey` is a **choice the agent makes**. When two files are open, the agent picks one of them.
 `fileKey` must therefore enter through the tool's `arguments`. In MCP the model only controls a tool's
 arguments, never transport `_meta`. Under concurrent multi-file work there is no coherent "current
-file" to default to, so per-call is the correct model. The reason is B3 policy. See
+file" to default to, so per-call is the correct model. The reason is principle 3 policy. See
 [[figma-bridge/docs/specs/overview|overview.md]]. A shared `fileTargetParamsSchema` mixin carries
 `fileKey`. The tool-surface migration defines that mixin. See
 [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]. Every **file-addressed** tool schema spreads
@@ -124,7 +167,11 @@ that mixin, so "required" is one definition, not one definition per tool. The se
 tools are exceptions. `connect({fileKey?})` is discovery, and `status()` takes no file. Both address
 the connection, not a per-call file.
 
-## `sessionId` — the hook-injected header, and how the server gets it
+### `sessionId` — the hook-injected header, and how the server gets it
+
+Serves intents 1, 2 and 4. The hook serves
+[[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]] intent 6. The Fallback serves
+[[figma-bridge/docs/specs/change-feed|change-feed.md]] intents 13 and 16.
 
 `sessionId` is the **Claude Code `session_id`**. It is the sender identity the change feed uses. It
 exists so that the server and the presence hook agree on a per-session count file. It is ambient
@@ -171,7 +218,7 @@ Mechanism: a **`PreToolUse` hook** can rewrite a call's arguments via
   `sessionId` per command in `meta`, and it does not need `sessionId` to attribute a change. Its
   self-write filter drops every change that the Figma plugin caused, without consulting `sessionId`.
 
-**Fallback (documented, not silent, T7):** there are two sub-cases, because a missing count file
+**Fallback (documented, not silent, principle 10):** there are two sub-cases, because a missing count file
 reads as `0`. A consumer of the count file must never mistake that `0` for a "quiet turn".
 
 1. **Whole hook bundle absent** (no `PreToolUse` and no `UserPromptSubmit`). There is no `sessionId`
@@ -187,7 +234,10 @@ reads as `0`. A consumer of the count file must never mistake that `0` for a "qu
    never-on. A stray agent-supplied `sessionId` with the hook absent routes to a wrong count file
    instead of the sentinel. That is the benign misroute the Trust rule names.
 
-## `agentId` / `agentType` — the per-agent identity headers
+### `agentId` / `agentType` — the per-agent identity headers
+
+Serves intents 2, 3 and 5. The key rule serves
+[[figma-bridge/docs/specs/status-monitor|status-monitor.md]] intent 5.
 
 `agentId` is the **Claude Code `agent_id`**. `agentType` is its **`agent_type`**, such as
 `"Explore"`. Together they name which agent within a session is asking. `sessionId` alone cannot
@@ -227,14 +277,18 @@ may own this write. Parallel `PreToolUse` hooks that each rewrite `updatedInput`
 the last writer wins in a non-deterministic order. The identity injection is therefore a single hook,
 and it is never split across two.
 
-## `requestId` — the server header
+### `requestId` — the server header
+
+Serves intent 8.
 
 The server mints `genId('cmd')` per `sendCommand`. That is the correlation id the frame carries. It
 is globally unique across channels. It is a nanoid, and never a per-channel counter. The server keys
 the pending map by that id alone, so the id must stay global. It is for correlation only,
 and the agent never sees it. The reply echoes it as `meta.requestId`.
 
-## `epoch` — the connection nonce
+### `epoch` — the connection nonce
+
+Serves intent 9.
 
 `epoch` names **one Figma plugin connection**. The Figma plugin's **UI iframe** mints it with
 `genId('epoch')` ([[figma-bridge/docs/specs/id-generation|id-generation.md]], random family) on each
@@ -258,7 +312,9 @@ value came from. [[figma-bridge/docs/specs/change-feed|change-feed.md]] owns wha
 for a consumer's own state. This spec owns that `epoch` exists, where the UI iframe mints it, and
 where it rides.
 
-## How the pieces meet
+### How the pieces meet
+
+Serves intents 1, 2 and 7.
 
 ```mermaid
 flowchart TB
@@ -270,12 +326,14 @@ flowchart TB
         RF["requireFile(fileKey) → scoped client"]
         M["MOVE fileKey/sessionId (+ agentId/agentType if present) into meta"]
     end
-    SRV --> P["plugin: read meta.fileKey (B3 guard), execute"]
+    SRV --> P["plugin: read meta.fileKey (principle 3 guard), execute"]
 ```
 
 A handler never touches addressing or identity. The wrapper reads them and scopes the client.
 
-## Design constraints
+### Design constraints
+
+Serves intents 1 and 2.
 
 - MCP model controls only `arguments`. The model cannot set transport `_meta`. An agent-chosen
   value, such as the file target, must therefore be a schema param. An ambient value is a header.
@@ -293,3 +351,16 @@ A handler never touches addressing or identity. The wrapper reads them and scope
   [[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]] §5.1). Whatever this spec persists joins
   them under that root. Each owner keeps to its own subdirectory, and this spec adds no new storage
   convention.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `bun test test/identity-hook.test.ts` (intents 1, 2 and 5).
+- [ ] `bun test test/plugin-config.test.ts -t 'PreToolUse identity hook'` (intent 3).
+- [ ] `(cd packages/server && bun test test/change-feed/session-identity.test.ts)` (intent 4).
+- [ ] `(cd packages/server && bun test test/tools/with-file.test.ts -t 'strips fileKey|LATCHES|lifts sessionId')` (intents 4 and 7).
+- [ ] `(cd packages/shared && bun test test/ws-schemas.test.ts -t 'meta envelope')` (intents 6 and 9).
+- [ ] `(cd packages/server && bun test test/figma-client.test.ts -t 'stamps meta|notify pushes carry no meta.requestId')` (intents 8 and 11).
+- [ ] `(cd packages/server && bun test test/change-feed/feed.test.ts -t 'seq')` (intent 10).
+- [ ] `(cd packages/server && bun test test/tools/document-changed.test.ts)` (intents 9 and 10).

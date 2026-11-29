@@ -16,11 +16,35 @@ related:
 
 # Self-Describing Nodes — Naming, Description & Context
 
-## Purpose
+## Requirements
 
+### Purpose
 A Figma design should explain itself. This spec adds **three legibility surfaces**. An agent, or a
 human who opens the file, can then understand what any node is and how to treat it. The read they
-already do carries all of it, with no second call:
+already do carries all of it, with no second call.
+
+### Intent
+1. An agent must learn the context of a node and the description of an asset from the reads that
+   it already makes, with no second call per node.
+2. Every node must carry a meaningful name. The `figma-design` skill teaches it, and the
+   `figma-reviewer` audit reports blank and default names. No server-side rule enforces it.
+3. `get_components` and `get_styles` must return the `description` of each asset that has one.
+4. `context` must round-trip: `get_node` and `get_nodes` return it, `create_node`, `update_node`
+   and `create_tree` write it, and a Figma clone or duplicate keeps it.
+5. Only the fidelity readers (`get_node` and `get_nodes`) may return the full `context`. Each view
+   and list reader must return only `contextSummary`, a read-only frontmatter slice under a
+   distinct name, capped at `CONTEXT_SUMMARY_MAX_BYTES` = 512 bytes.
+6. A write of a `context` value above `CONTEXT_MAX_BYTES = 2048` UTF-8 bytes must fail with a
+   clean, actionable error. The server must never truncate the value.
+7. A `context` value above the cap that arrives by another path must stay readable. The fidelity
+   readers return it in full, and a write-back of it fails with the size error.
+8. `set_plugin_data` must stay unopinionated. It validates only against the real Figma limit.
+9. The server must store and return `context` verbatim, and it must validate only its size. The
+   markdown structure stays advisory skill convention.
+
+## Design
+
+The three surfaces:
 
 | Surface | Visibility | Applies to | Mechanism |
 |---|---|---|---|
@@ -32,27 +56,31 @@ Naming is the visible label. Context is the hidden structured intent that travel
 Description is the visible rationale on reusable assets. Together a node carries a single,
 non-contradictory story.
 
-## Motivation — the current gaps
+### Motivation — the gaps this spec closes
 
-1. **`pluginData` is wired, but no read returns it.** `get_plugin_data` and `set_plugin_data` work
-   end-to-end. No general read returns a node's `pluginData`. `JSON_REST_V1` omits it. An agent
-   must therefore make a second call per node to learn that node's context. This spec removes that
-   second call.
-2. **`description` is write-only.** `create_component`, `update_component` and the style tools write
-   it. No read returns it. `get_components` returns only `{id, name, key, type, page, …}`. The
-   human-facing docs that already exist are invisible to agents.
-3. **Default names.** Nodes ship as `Frame 12` or `Rectangle 3`. Such a name leaves the layer panel
-   unreadable.
+Serves intents 1, 2 and 3.
 
-## Principle alignment
+1. **A read that omits `pluginData` costs a second call.** `get_plugin_data` and
+   `set_plugin_data` reach `pluginData`. `JSON_REST_V1` omits it. Without a general read that
+   returns a node's `pluginData`, an agent must make a second call per node to learn that node's
+   context. This spec removes that second call.
+2. **A `description` that no read returns is invisible.** `create_component`, `update_component`
+   and the style tools write it. Without a read that returns it, the human-facing docs stay
+   invisible to agents.
+3. **Default names.** A node with a name such as `Frame 12` or `Rectangle 3` leaves the layer
+   panel unreadable.
+
+### Principle alignment
+
+Serves intents 1, 4, 5, 6, 7, 8 and 9.
 
 No principle changes. This spec is consistent with `docs/principles.md`:
 
-- **T1: clean symmetric facade.** Context reuses the existing `get_plugin_data` and
+- **Principle 4: clean symmetric facade.** Context reuses the existing `get_plugin_data` and
   `set_plugin_data` pair for low-level access. `context` also appears as a `NodeSpec` field. Its
   write side is `create_node` and `update_node`. Every editable concept uses that same round-trip
   anchor. This spec adds no rival "context" tool and no new command.
-- **T2: round-trip fidelity.** `context` round-trips. `get_node` returns it, and `create_node` and
+- **Principle 5: round-trip fidelity.** `context` round-trips. `get_node` returns it, and `create_node` and
   `update_node` write it. A read-modify-write or a clone therefore preserves it. It also survives a
   Figma clone or duplicate natively, because `pluginData` travels with the node. There is one
   bounded exception. A value above the 2 KB cap reaches the reserved key by two paths only. One
@@ -61,32 +89,32 @@ No principle changes. This spec is consistent with `docs/principles.md`:
   `description` round-trips through its own twins. `get_components` pairs with `create_component`
   and `update_component`. `get_styles` pairs with `create_styles` and `update_styles`. D5 documents
   that read-many/write-one naming pair.
-- **T3: node view vs edit formats.** `context` is a `NodeSpec` field, so the full value appears in
+- **Principle 6: node view vs edit formats.** `context` is a `NodeSpec` field, so the full value appears in
   the edit form. `get_node` and `get_nodes` carry that form, and it round-trips. The view and list
   readers are `inspect`, `search` and `get_components`. Each one returns a compact, read-only
   `contextSummary`, the frontmatter slice, under a distinct field name. A consumer can therefore
   never mistake a summary for the round-trippable value, and never write it back as that value. The
   asset reads carry `description` read-only, and its twins write it.
-- **T4: token efficiency.** Only the fidelity readers carry the full `context`. Those readers are
+- **Principle 7: token efficiency.** Only the fidelity readers carry the full `context`. Those readers are
   `get_node` and `get_nodes`. The 2 KB per-field cap bounds it. Every view and list reader carries
   only `contextSummary`. Those readers are `inspect`, `search` and `get_components`.
   `CONTEXT_SUMMARY_MAX_BYTES` caps `contextSummary` itself. No reader ever inlines an unbounded
   per-node value.
-- **T6: possible + useful, no opinions.** Context is data. The generic `set_plugin_data` stays
+- **Principle 9: possible + useful, no opinions.** Context is data. The generic `set_plugin_data` stays
   unopinionated. It validates against Figma's real limit only. The 2 KB cap validates the typed
   `context` field. It is not an opinion that a generic tool holds.
-- **T7: honest capability.** `create_node` and `update_node` refuse an oversized `context` with a
+- **Principle 10: honest capability.** `create_node` and `update_node` refuse an oversized `context` with a
   clean structured error. The escape hatch is the only path to an over-cap value. The fidelity
   readers return such a value faithfully. The same refusal on write-back reports honestly that the
   value does not round-trip. Nothing truncates the value in silence. On the rare node types that do
   not support `pluginData`, the write degrades with a warning instead of throwing.
-- **T8: one expression grammar.** `context` is a `NodeSpec` node-struct metadata field. It is a
-  field, not an atom. Landing it adds it to `expression-formats.md`'s node struct as a
-  round-tripping field. See *Sibling specs*.
-- **T10: bounded by default.** `depth` and the 2 KB per-field cap bound the fidelity reads. Its
+- **Principle 11: one expression grammar.** `context` is a `NodeSpec` node-struct metadata field. It is a
+  field, not an atom. `expression-formats.md`'s node struct carries it as a round-tripping
+  field. See *Sibling specs*.
+- **Principle 13: bounded by default.** `depth` and the 2 KB per-field cap bound the fidelity reads. Its
   budget bounds `inspect`. Their `limit` bounds `search` and `get_components`. `contextSummary`
   keeps the per-entry cost small.
-- **P1: what ships vs what the user customizes.** The size cap is data validation. Naming
+- **Principle 14: what ships vs what the user customizes.** The size cap is data validation. Naming
   discipline means that an agent names every node meaningfully at creation. That discipline and the
   basic component-first and design-system-first workflow ship as the professional floor in
   `figma-design`. The concrete naming convention is a user preference in `figma-bridge-prefs`, not a
@@ -95,13 +123,16 @@ No principle changes. This spec is consistent with `docs/principles.md`:
   [[figma-bridge/docs/specs/customization|customization.md]]. What to record as context stays
   advisory skill-layer convention. The markdown structure stays advisory too. That structure holds
   the required `purpose`, the `status` enum and the fixed sections. The server validates neither one.
-- **B2: versioned and compatible.** An optional `NodeSpec` field and `description` on the asset
+- **Principle 2: versioned and compatible.** An optional `NodeSpec` field and `description` on the asset
   reads are additive and backward-compatible. This spec adds no new command. It reuses
   `get_plugin_data` and `set_plugin_data` verbatim.
 
 ---
 
-## Surface 1 — Naming
+### Surface 1 — Naming
+
+Serves intent 2. The convention home serves
+[[figma-bridge/docs/specs/customization|customization.md]] intent 1.
 
 Naming is entirely plugin-layer. The tools already accept `name` on every create. This surface adds
 no code, no tool and no version bump. The `figma-design` skill holds the rules. The `figma-reviewer`
@@ -125,14 +156,16 @@ agent holds the audit. The design facts:
   nodes are exempt from the "matches type" rule. Their name may legitimately equal their content.
   The agent reports a blank text-node name only.
 - **Bounded enumeration.** The audit searches for offenders with `search`. It passes `match.regex`
-  as the default-name pattern. That filter runs server-side, pages by cursor and stays T10-bounded.
+  as the default-name pattern. That filter runs server-side, pages by cursor and stays principle-13-bounded.
   The audit then repairs the name through `update_node` and batches the calls through `batch`. The
   name-to-context agreement check is a skill-layer judgment, not a server rule. A good name should
   not contradict `context.role`.
 
 ---
 
-## Surface 2 — Description
+### Surface 2 — Description
+
+Serves intents 1 and 3.
 
 This surface closes the write-only asymmetry. `description` is already writable. The reads that
 enumerate the assets that hold it return it too:
@@ -145,22 +178,27 @@ enumerate the assets that hold it return it too:
   write it, and `update_node` does not. The asset reads therefore keep it, and the generic node
   readers keep their round-trip.
 - Variables are excluded. A variable is not a node. Figma's API holds `Variable.description`, not
-  `node.description`. The variable tools also do not write it today. A variable stays out of scope
-  here.
+  `node.description`. A variable stays out of scope here.
 - The read omits the field when the asset has no description. It never returns null or an empty
   value.
 
 ---
 
-## Surface 3 — Context
+### Surface 3 — Context
 
-### What it is
+Serves intents 1 and 4.
+
+#### What it is
+
+Serves intents 4 and 9.
 
 `context` is a round-trippable `NodeSpec` **metadata field**. It holds a markdown note. That note
 holds the non-derivable intent a structural read can't give: purpose, role, status, constraints and
 links. An agent writes it when it creates or updates a node. The node reads return it.
 
-### Storage
+#### Storage
+
+Serves intent 4.
 
 The field is a **facade over shared `pluginData`**. A reserved shared namespace and key hold it.
 Shared constants define both once:
@@ -173,7 +211,9 @@ The namespace is shared, not private, so the value is REST-readable and reachabl
 `get_node` reads `getSharedPluginData(CONTEXT_NS, CONTEXT_KEY)`. `create_node` and `update_node`
 write it with `setSharedPluginData`.
 
-### Writing
+#### Writing
+
+Serves intents 4, 6 and 8.
 
 - **Primary path: the `NodeSpec` field.** `create_node({…, context})` and
   `update_node(id, {context})` write it. `context` is part of the `NodeSpec`. It therefore travels
@@ -187,7 +227,9 @@ write it with `setSharedPluginData`.
   write a value above the 2 KB cap. The *Size* section declares such a value read-only. The
   `figma-reviewer` audit catches oversized or malformed context that this path wrote.
 
-### Reading (surfacing)
+#### Reading (surfacing)
+
+Serves intents 1 and 5.
 
 | Read | Field returned | Content | Why |
 |---|---|---|---|
@@ -214,7 +256,9 @@ write it with `setSharedPluginData`.
   They never return null or an empty value.
 - In `inspect`'s atom-per-leaf view, `contextSummary` renders as a YAML block scalar.
 
-### Format
+#### Format
+
+Serves intent 9.
 
 The format is markdown: frontmatter scalars and fixed body sections. Every field is optional except
 `purpose`.
@@ -256,7 +300,9 @@ Visually dominant by design; only one primary per screen.
 The store holds the value verbatim, and the reads return it verbatim. The server never parses the
 fields. Parsing is skill-layer.
 
-### Size
+#### Size
+
+Serves intents 5, 6 and 7.
 
 - **Hard cap, 2 KB.** `CONTEXT_MAX_BYTES = 2048` is a shared constant, counted in UTF-8 bytes. The
   server validates the `context` `NodeSpec` field against it wherever a caller writes a spec. That
@@ -272,20 +318,22 @@ fields. Parsing is skill-layer.
   and adds a `…` marker. Those list and tree reads therefore stay bounded even when the underlying
   `context` is over-cap through the escape hatch. Those reads return `description` in full. It is
   the field's canonical read. The read's `limit` bounds it.
-- Over-cap `context` is read-only (a declared T7 asymmetry). The store is shared, so a value
+- Over-cap `context` is read-only (a declared principle 10 asymmetry). The store is shared, so a value
   above 2 KB can still reach the reserved key. It arrives through the raw `set_plugin_data` escape
   hatch or through external tooling. We cannot gate those paths. Such a value is read-only. The
   fidelity readers return it faithfully. The server refuses a naive full-spec write-back through
   `create_node` or `update_node` with the clean size error. The agent proceeds in one of two ways.
   It omits `context`, which preserves the stored value, per *Writing*. It trims `context` to ≤ 2 KB.
-  This is the one declared break in the round-trip promise (T2), not a silent one.
+  This is the one declared break in the round-trip promise (principle 5), not a silent one.
 - **Soft target, ~1 KB or ~600 chars.** The `figma-design` skill teaches it. Context is "one
   screen's worth of *why*". A value near the cap means you write docs, so add a link instead.
 - The markdown structure is advisory skill convention. That structure holds the required `purpose`,
   the `status` enum and the fixed sections. The server validates size only, and it stores the raw
   string. The reads synthesize no defaults.
 
-### Mechanism (design constraints)
+#### Mechanism (design constraints)
+
+Serves intents 1, 4 and 5.
 
 `context` is not part of Figma's standard node export. `JSON_REST_V1` omits `pluginData`. The
 consequences:
@@ -309,15 +357,29 @@ consequences:
 
 ---
 
-## Sibling specs
+### Sibling specs
 
-This design amends two governed specs. The edits cascade when the feature lands. They describe
-behavior that doesn't exist yet:
+Serves intents 3, 4 and 5.
 
-- **`expression-formats.md`.** Add `context` to the node struct as a round-tripping metadata field.
-  It is a field, not an atom.
-- **`tool-surface.md`.** Add `description` to the `get_components` and `get_styles` return shapes.
-  Add `context` to the node-read contracts for the fidelity readers. Add the
-  `CONTEXT_SUMMARY_MAX_BYTES`-capped `contextSummary` to those contracts for `inspect`, `search` and
-  `get_components`. Add `context` to the `full` read profile. This adds no new warnings channel. The
-  existing write-side refusal reports the over-cap state.
+This design sets these facts in two governed specs:
+
+- **`expression-formats.md`.** The node struct carries `context` as a round-tripping metadata
+  field. It is a field, not an atom.
+- **`tool-surface.md`.** The `get_components` and `get_styles` return shapes carry `description`.
+  The node-read contracts carry `context` for the fidelity readers, and the
+  `CONTEXT_SUMMARY_MAX_BYTES`-capped `contextSummary` for `inspect`, `search` and
+  `get_components`. The `full` read profile carries `context`. This adds no new warnings channel.
+  The existing write-side refusal reports the over-cap state.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `(cd packages/server && bun test test/integration/context.test.ts)` (intents 4, 5, 6, 7, 8 and 9).
+- [ ] `(cd packages/server && bun test test/serialize/context-cap.test.ts test/tools/update.test.ts -t 'assertContextWithinCap|over-cap context|in-cap context')` (intent 6).
+- [ ] `(cd packages/server && bun test src/read/test/context-summary.test.ts)` (intent 5).
+- [ ] `(cd packages/server && bun test test/tools/inspect.test.ts test/tools/search.test.ts test/tools/design-system.test.ts -t 'contextSummary')` (intents 1 and 5).
+- [ ] `(cd packages/server && bun test test/tools/design-system.test.ts -t 'description in full')` (intents 1 and 3).
+- [ ] `(cd packages/server && bun test test/serialize/node-spec-reader.test.ts -t 'context read-back')` (intent 4).
+- [ ] `(cd packages/shared && bun test test/constants.test.ts -t 'context constants')` (intents 5 and 6).
+- [ ] The `figma-design` skill teaches meaningful names, and the `figma-reviewer` audit reports blank and default names. No server-side rule refuses a name (intent 2).

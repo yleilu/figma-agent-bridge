@@ -25,9 +25,9 @@ Committed, blocked, blocker named.
 [`docs/README.md`](README.md) for where each of those goes. Seven entries left this file on
 2026-08-05 because they failed one test or the other.
 
-**Why they're separate from bugs:** bugs are code↔spec mismatches. The spec declares it, the code is wrong, and the fix goes in the code. These gaps are spec↔principles mismatches. The spec itself never declared them, so the spec is incomplete relative to its governing principles. Those principles are T1 symmetry, T6 "expose every distinct capability" and T2 round-trip. See `principles.md`.
+**Why they're separate from bugs:** bugs are code↔spec mismatches. The spec declares it, the code is wrong, and the fix goes in the code. These gaps are spec↔principles mismatches. The spec itself never declared them, so the spec is incomplete relative to its governing principles. Those principles are principle 4 symmetry, principle 9 "expose every distinct capability" and principle 5 round-trip. See `principles.md`.
 
-> **Process gate.** Do not fill these piecemeal. Before you implement any of these, run a spec-completeness audit. The audit sweeps the spec against T1/T6/T2 and reports the full set. It does not report only the ones a sweep happened to hit. Then, for each feature: brainstorm → update the spec first → plan → build. The cascade follows the doc-management hierarchy. Several of these are one coherent family, and we should decide them together.
+> **Process gate.** Do not fill these piecemeal. Before you implement any of these, run a spec-completeness audit. The audit sweeps the spec against principles 4, 9 and 5 and reports the full set. It does not report only the ones a sweep happened to hit. Then, for each feature: brainstorm → update the spec first → plan → build. The cascade follows the doc-management hierarchy. Several of these are one coherent family, and we should decide them together.
 
 Surfaced 2026-06-27 during the comprehensive live tool sweep + per-issue spec review.
 
@@ -47,11 +47,11 @@ Surfaced 2026-06-27 during the comprehensive live tool sweep + per-issue spec re
 
 ## Still deferred
 
-### T6 — real Figma capabilities not yet exposed
+### Principle 9 — real Figma capabilities not yet exposed
 
 | Capability | Figma API (verified real) | Current status | What fulfilling it needs |
 | ---------- | ------------------------- | -------------- | ------------------------ |
-| **TEXT_PATH** (text on a path) | `figma.createTextPath(vector, startSegment, startPosition) → TextPathNode` (typings `^1.132.0`) | **Writer DEFERRED — M11 ship-gate failed live (2026-07-18):** `createTextPath` works and creates a TEXT_PATH. But `get_node` cannot recover the source-vector ref. `TextPathNode.vectorNodeId`/`startSegment`/`startPosition` are not exposed at runtime, and the node has no readable `vectorPaths`. So the write is write-only, and T2 defers it. T2 says never ship a write-only tool. Text content does read back. Existing TEXT_PATH nodes still read type and text. ⚠️ The claimed preserved branch does not exist. `feat/m11-textpath` has zero commits that `dev` does not have, and its tip is an unrelated M12 merge. We checked that on 2026-08-05. History shows `a454c7f`, which added `createTextPath`, and `b28b93d`, which removed it again. Nothing was kept. To build this, we must write it fresh. ⚠️ It also fails this file's first test. The maintainer's stated reason for deferring is that it is too small to be worth building. That reason is not "we will ship it, blocked". We keep it here until a decision to drop it. **Re-checked 2026-08-05:** the branch still exists and stays unmerged. `packages/` carries only comments that explain the absence. ⚠️ The blocker may have moved. The 2026-07-18 finding was against typings 1.123.0. In 1.132.0 `TextPathNode` declares `vectorPaths` and `vectorNetwork` as readable, so the node's geometry can be read back after all. Still absent are `vectorNodeId`/`startSegment`/`startPosition`. They exist only as `createTextPath` parameters. So which vector it was built from, and where along it, remain unrecoverable. A shape round-trip may now be possible where a construction round-trip is not. Probe live before you decide. Typings and runtime disagreed on `PatternPaint` this same week. | Re-enable when the runtime surfaces the source-path ref on `TextPathNode` (then finish the export enrichment + merge `feat/m11-textpath`). |
+| **TEXT_PATH** (text on a path) | `figma.createTextPath(vector, startSegment, startPosition) → TextPathNode` (typings `^1.132.0`) | **Writer DEFERRED — M11 ship-gate failed live (2026-07-18):** `createTextPath` works and creates a TEXT_PATH. But `get_node` cannot recover the source-vector ref. `TextPathNode.vectorNodeId`/`startSegment`/`startPosition` are not exposed at runtime, and the node has no readable `vectorPaths`. So the write is write-only, and principle 5 defers it. Principle 5 says never ship a write-only tool. Text content does read back. Existing TEXT_PATH nodes still read type and text. ⚠️ The claimed preserved branch does not exist. `feat/m11-textpath` has zero commits that `dev` does not have, and its tip is an unrelated M12 merge. We checked that on 2026-08-05. History shows `a454c7f`, which added `createTextPath`, and `b28b93d`, which removed it again. Nothing was kept. To build this, we must write it fresh. ⚠️ It also fails this file's first test. The maintainer's stated reason for deferring is that it is too small to be worth building. That reason is not "we will ship it, blocked". We keep it here until a decision to drop it. **Re-checked 2026-08-05:** the branch still exists and stays unmerged. `packages/` carries only comments that explain the absence. ⚠️ The blocker may have moved. The 2026-07-18 finding was against typings 1.123.0. In 1.132.0 `TextPathNode` declares `vectorPaths` and `vectorNetwork` as readable, so the node's geometry can be read back after all. Still absent are `vectorNodeId`/`startSegment`/`startPosition`. They exist only as `createTextPath` parameters. So which vector it was built from, and where along it, remain unrecoverable. A shape round-trip may now be possible where a construction round-trip is not. Probe live before you decide. Typings and runtime disagreed on `PatternPaint` this same week. | Re-enable when the runtime surfaces the source-path ref on `TextPathNode` (then finish the export enrichment + merge `feat/m11-textpath`). |
 
 - **Fixed position on scroll**: Figma's `numberOfFixedChildren` has no NodeSpec field. That
   flag is the prototype-time "fix position when scrolling" flag on a scrolling frame's first N
@@ -68,7 +68,7 @@ Surfaced 2026-06-27 during the comprehensive live tool sweep + per-issue spec re
 - Team-library component sourcing: we cannot check it. `team-library-registry.md` specs
   sourcing components from a published team library, and we designed the tool surface for it.
   But we need a paid Figma plan to publish a library
-  (`docs/specs/team-library-registry.md:135-136`), and we do not have one. So we can exercise
+  (`docs/specs/team-library-registry.md` §Design constraints), and we do not have one. So we can exercise
   neither the publish side nor the consume side end-to-end. A library key cannot be produced to
   test against. The read path (`importComponentByKeyAsync` / `importComponentSetByKeyAsync`) is
   built, and we checked the error path live. Only the SUCCESS path is unproven. **To fulfil:** a
@@ -127,18 +127,18 @@ Two sections left this file because they duplicated items already tracked elsewh
 
 This section holds the capabilities that were deferred here and then shipped. It keeps them for traceability. The "what fulfilling it needs" column is gone because we fulfilled it.
 
-## T6 — capabilities now exposed
+## Principle 9 — capabilities now exposed
 
 | Capability | Merged | Notes |
 | ---------- | ------ | ----- |
-| **css-grid / GRID auto-layout** (M12) | `e87cc39` | `layout.mode:'GRID'` + `rows/cols/rowGap/colGap` on the `LayoutSpec` struct; writer/reader/plugin-apply all wired; feature-detected (T7 — degrades gracefully on old runtimes). |
-| **GRID track sizing + child placement** (I56) | improvement batch B | Closes the follow-on the M12 row left open. `layout.rowSizes`/`colSizes` take a track atom per track (`1fr` / `240px` / `hug`). The child struct `cell` `{row, col, rowSpan, colSpan, align}` carries the anchor, the two spans and the two in-cell alignments. `setGridChildPosition` writes the anchor, because the two anchor indices are read-only. Both T7-gated per API, both round-trip (T2). ⚠️ **One assumption is not live-confirmed:** `frame.gridRowSizes[i]` may return a live handle, and Figma's own doc example mutates one in place. It may instead return a detached snapshot. The applier uses the documented in-place mutation, reads back, falls back to whole-array assignment, and names any track that survived neither. So the applier reports the failure either way, and never stays silent. Settle it with a live probe. |
+| **css-grid / GRID auto-layout** (M12) | `e87cc39` | `layout.mode:'GRID'` + `rows/cols/rowGap/colGap` on the `LayoutSpec` struct; writer/reader/plugin-apply all wired; feature-detected (principle 10 — degrades gracefully on old runtimes). |
+| **GRID track sizing + child placement** (I56) | improvement batch B | Closes the follow-on the M12 row left open. `layout.rowSizes`/`colSizes` take a track atom per track (`1fr` / `240px` / `hug`). The child struct `cell` `{row, col, rowSpan, colSpan, align}` carries the anchor, the two spans and the two in-cell alignments. `setGridChildPosition` writes the anchor, because the two anchor indices are read-only. Both principle-10-gated per API, both round-trip (principle 5). ⚠️ **One assumption is not live-confirmed:** `frame.gridRowSizes[i]` may return a live handle, and Figma's own doc example mutates one in place. It may instead return a detached snapshot. The applier uses the documented in-place mutation, reads back, falls back to whole-array assignment, and names any track that survived neither. So the applier reports the failure either way, and never stays silent. Settle it with a live probe. |
 | **Masks** — `node.isMask` (+ `maskType`) (M9) | `0fa4612` | Writer, plugin-apply and reader all handle mask round-trip. Sibling-ordering semantics documented. |
-| **GROUP creation** — `figma.group(nodes)` (M10) | `f959647` | `group_nodes` tool added; GROUP **read** round-trip also wired (T2 — existing GROUP nodes no longer silently flattened). |
+| **GROUP creation** — `figma.group(nodes)` (M10) | `f959647` | `group_nodes` tool added; GROUP **read** round-trip also wired (principle 5 — existing GROUP nodes no longer silently flattened). |
 | **`create_tree` composites — `TRANSFORM_GROUP`** (M15) | `5e7f613` | Shipped as the `transform_group` tool. Decision: composites route to dedicated op tools rather than `create_tree`. `BOOLEAN_OPERATION` remains deferred above. |
-| **Library/remote instance round-trip** (M14) | `7bc5618` | `get_node`/`get_nodes`/`inspect` return `component.{id, key, remote:true}` for an INSTANCE via `getMainComponentAsync` (feature-detected, T7). `create_node(INSTANCE)` prefers `importComponentByKeyAsync(key)` when `remote===true`, falls back to `id`. Every node the read returns complete holds the field: the requested one and, within `depth`, its descendants. The root-only gating this shipped with was B23. |
+| **Library/remote instance round-trip** (M14) | `7bc5618` | `get_node`/`get_nodes`/`inspect` return `component.{id, key, remote:true}` for an INSTANCE via `getMainComponentAsync` (feature-detected, principle 10). `create_node(INSTANCE)` prefers `importComponentByKeyAsync(key)` when `remote===true`, falls back to `id`. Every node the read returns complete holds the field: the requested one and, within `depth`, its descendants. The root-only gating this shipped with was B23. |
 
-## T1 — symmetry / CRUD holes now closed
+## Principle 4 — symmetry / CRUD holes now closed
 
 | Capability | Merged | Notes |
 | ---------- | ------ | ----- |
@@ -162,7 +162,7 @@ We built and merged these as part of the M-items build. They arose from the same
 | ---------- | ---------- | ----- |
 | **Per-point `cornerRadius` on a VECTOR — read and write** | `a0c1909` | A hand-drawn shape's rounded corners used to flatten to sharp ones with nothing said. They now ride in the `path()` atom's `{…}` channel as an index-keyed sparse list (`corners=[1:10,2:20]`). The reader reads them from the network, and `setVectorNetworkAsync` writes them back. Live-verified both directions against a hand-drawn node. Settled the design question this file called a blocker: per-point detail needs no struct grammar. |
 | **Per-point `strokeJoin` — read and write; the `figma.mixed` wire bug; a reply path that fails loudly** | _this cycle_ | `joins=[1:BEVEL]`, completing the per-point channel. The finding that the "Figma hang" was our own unguarded `figma.mixed` read lifted the block. The sentinel is a Symbol, `ui.postMessage` structured-clones, and the throw silently ate the reply. A 30,002ms timeout became a 7ms read. Also hardened the command reply, so an unserializable result answers `UNSERIALIZABLE_RESULT` rather than nothing. All live-verified. |
-| **Per-point `strokeCap` — read and write; and the arrow-cap name bug** | _this cycle_ | An arrowhead is a stroke cap. So a line that points one way needs a different cap at each end, and the node-level field can hold only one. `caps=[1:ARROW_LINES]`, same sparse basis. Sparse here means *differs from the node's cap*. Figma stamps its node value onto every vertex, so comparing against NONE would have put `caps=[0:ROUND,1:ROUND]` on every stroked vector. Also fixed a silent T2 break. REST exports the two arrow caps as `LINE_ARROW`/`TRIANGLE_ARROW`, and the Figma Plugin API accepts only `ARROW_LINES`/`ARROW_EQUILATERAL`. So `get_node` on any arrow returned a spec `create_node` rejected. Reads normalize now. All live-verified. |
+| **Per-point `strokeCap` — read and write; and the arrow-cap name bug** | _this cycle_ | An arrowhead is a stroke cap. So a line that points one way needs a different cap at each end, and the node-level field can hold only one. `caps=[1:ARROW_LINES]`, same sparse basis. Sparse here means *differs from the node's cap*. Figma stamps its node value onto every vertex, so comparing against NONE would have put `caps=[0:ROUND,1:ROUND]` on every stroked vector. Also fixed a silent principle 5 break. REST exports the two arrow caps as `LINE_ARROW`/`TRIANGLE_ARROW`, and the Figma Plugin API accepts only `ARROW_LINES`/`ARROW_EQUILATERAL`. So `get_node` on any arrow returned a spec `create_node` rejected. Reads normalize now. All live-verified. |
 
 ## Bug notes that this file carried until they were fixed
 
@@ -178,7 +178,7 @@ These sat in the deferred tables long after the code was corrected. We re-checke
 
 ## See also
 
-- `docs/principles.md` (T1/T2/T6: why these are obligations)
+- `docs/principles.md` (principles 4, 5 and 9: why these are obligations)
 - `docs/specs/tool-surface.md` · `docs/specs/expression-formats.md` (the spec these complete)
 - `docs/reference/api-coverage.md` (canonical Figma-API coverage checklist: reconcile statuses here)
 - `docs/scratch/qa/issues/README.md` (the QA backlog: the tracked home for anything with a B/M/I/S id)

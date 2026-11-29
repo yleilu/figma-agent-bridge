@@ -20,12 +20,64 @@ related:
 
 # Claude Code Plugin & Zero-Config Distribution
 
-This spec governs the packaging and distribution layer. It does not change the tool surface. It
-does not change the tool contract in [[figma-bridge/docs/specs/overview|overview.md]].
-[[figma-bridge/docs/specs/tool-surface|tool-surface.md]] is authoritative for the tool surface's
-count. This spec wraps the tool surface and the tool contract for install.
+## Requirements
 
-## 1. Goal & non-goals
+### Purpose
+This spec governs the packaging and distribution layer of the Claude Code plugin: what the package
+holds, how a host resolves and copies it, and where the Figma payload lands. It wraps the tool
+surface and the tool contract for install, and it changes neither.
+[[figma-bridge/docs/specs/dev-ops|dev-ops.md]] §3 owns the install routes.
+
+### Intent
+1. A user must install one Claude Code plugin, import the Figma plugin manifest once and open the
+   Figma plugin, and then everything must work. The user never edits a config and never needs the
+   words MCP, relay, channel or port.
+2. After install time, the Claude Code plugin must download nothing and install no runtime. When
+   `bun` is not on the PATH, it must report a clear error.
+3. The repository must be a git-sourced Claude Code marketplace that lists one Claude Code plugin,
+   through an npm-sourced entry that pins the exact package version.
+4. The published package must hold the whole agent-side product, so that one install delivers each
+   agent-side piece.
+5. The published package must be inert: no dependencies, no optional dependencies, no install
+   scripts and no lockfile.
+6. The packaged `PreToolUse` hook must inject the session identity, and on a subagent call the
+   agent identity, into each call to the figma-bridge MCP tools in both install namespaces.
+7. When a session ends, the packaged `SessionEnd` hook must remove the Change Feed count files of
+   that session.
+8. On a route without the packaged hooks, each hook feature must be inert, with nothing written
+   and nothing read, never half-working.
+9. Each shipped agent must reach the figma-bridge MCP tools in both install namespaces.
+10. The Figma plugin payload must live at a stable path that the user owns, so that the user
+    imports it once and an upgrade needs no re-import.
+11. Each kind of guidance must live in exactly one owner skill, as the skill charter assigns it.
+12. `figma-design` must teach how to operate the tool surface, and it must never encode a visual
+    taste or a house style.
+13. `figma-designer` must review its own build with the `figma-reviewer` skill before it calls the
+    build done.
+14. `figma-feedback` must record one item for each distinct tool friction, must never record an
+    expected error, and must let the task continue with no derail.
+15. The end-of-work review gate must show one fixed three-way choice for the whole batch: _Yes,
+    send_, _Not now_ and _Delete_, in that order. _Yes, send_ is the default, and _Delete_ is
+    never the default.
+16. The reviewer must report first and must never change the design on its own. It edits the
+    design only after the user approves.
+17. `figma-connection` must guide the main agent from a connection symptom or a version symptom to
+    a diagnosis and a recovery.
+18. `figma-setup` must create `figma-bridge-prefs` only on explicit opt-in of the user, from a
+    template that can never load as a live skill.
+19. The server and the relay must ship as one artifact, so that no install bootstraps a separate
+    relay.
+
+## Design
+
+This spec does not change the tool surface. It does not change the tool contract in
+[[figma-bridge/docs/specs/overview|overview.md]].
+[[figma-bridge/docs/specs/tool-surface|tool-surface.md]] is authoritative for the tool surface's
+count.
+
+### 1. Goal & non-goals
+
+Serves intents 1 and 2.
 
 **Goal.** The user installs one Claude Code plugin. The user opens the Figma plugin. Everything
 works. The user never learns what "MCP", "relay", "channel", or "port" mean. The user never edits
@@ -42,8 +94,8 @@ time, to download the published package (§5).
 
 **Non-goals.** A toolchain-free route is a non-goal. Bun is a prerequisite of every route.
 [[figma-bridge/docs/specs/dev-ops|dev-ops.md]] §3.1 introduces the routes and their prerequisites,
-and it states the trade-off that follows. The live anonymous Send → GitHub path is also out of
-scope. Its CloudFlare Worker is deferred. Local capture is the built-in path, per
+and it states the trade-off that follows. The deployment of the anonymous Send → GitHub path,
+its CloudFlare Worker, is also out of scope. Local capture is the built-in path, per
 [[figma-bridge/docs/specs/feedback-system|feedback-system.md]]. A true one-click `claude://`
 install is also out of scope. No such scheme exists (see §3). A Figma Community publish is not
 offered. The Figma plugin arrives by manifest import on every route.
@@ -51,7 +103,9 @@ offered. The Figma plugin arrives by manifest import on every route.
 [[figma-bridge/docs/deferred-capabilities|deferred-capabilities.md]] tracks the plan that would
 lift the constraint.
 
-## 2. End-user experience
+### 2. End-user experience
+
+Serves intent 1.
 
 ```mermaid
 flowchart TB
@@ -69,7 +123,9 @@ flowchart TB
     Once --> Every
 ```
 
-## 3. Distribution model — repo _is_ the marketplace
+### 3. Distribution model — repo _is_ the marketplace
+
+Serves intent 3.
 
 The existing repo `yleilu/figma-agent-bridge` is also a Claude Code **marketplace**. That is the
 pattern `anthropics/claude-plugins-official` uses for its first-party plugins.
@@ -108,7 +164,7 @@ Claude Code then copies the package into its own per-version cache for the Claud
 The delivery mechanism and everything the package holds are in §5.
 
 **Install commands.** The README documents them. There is no official `claude://` one-click deep
-link. This was checked against the docs. A README badge may link to these two lines. The click
+link. A README badge may link to these two lines. The click
 itself does not install:
 
 ```
@@ -121,7 +177,9 @@ marketplace name comes from this repo's `marketplace.json`. The Claude Code plug
 from the package's `plugin.json`. Both names are `figma-agent-bridge`, so the slug repeats the
 name.
 
-## 4. Directory layout
+### 4. Directory layout
+
+Serves intents 4, 6, 7, 8 and 9. The identity hook also serves the trust rule of [[figma-bridge/docs/specs/request-envelope|request-envelope.md]].
 
 Nothing that is built is committed. The release builds the server bundle and the Figma plugin
 payload. Both travel inside the published package (§5). The repo tree and the package tree
@@ -192,7 +250,7 @@ figma-agent-bridge/                       == the installed plugin root
 └── LICENSE
 ```
 
-These conventions were checked against real plugins. `.mcp.json` at the Claude Code plugin's root
+These are the conventions of real Claude Code plugins. `.mcp.json` at the Claude Code plugin's root
 holds the MCP config, and `plugin.json` never holds it inline. `plugin.json` sets only
 `name, displayName, description, version, author, homepage, repository, license, keywords`.
 `version` is required, not optional (§5). The Claude Code plugin ships no `commands/`, and its
@@ -275,7 +333,9 @@ project `settings.json` or user `settings.json`. If the developer does not add i
 }
 ```
 
-## 5. Packaging & delivery — the npm-published plugin
+### 5. Packaging & delivery — the npm-published plugin
+
+Serves intents 2, 4 and 5, and [[figma-bridge/docs/specs/dev-ops|dev-ops.md]] intents 15 and 17.
 
 The Claude Code plugin ships from npm. The marketplace's entry for it is npm-sourced (§3).
 Claude Code resolves that entry at install time. Claude Code runs npm to download the package.
@@ -346,7 +406,7 @@ therefore collapses every release into a single directory.
 
 The match between the Claude Code plugin and the server is therefore structural. The server
 bundle and the Claude Code plugin's metadata are the same artifact, shipped together. The version
-handshake checks the match between the Figma plugin and the server at connect time (principle B2,
+handshake checks the match between the Figma plugin and the server at connect time (principle 2,
 [[figma-bridge/docs/specs/version-handshake|version-handshake.md]]).
 [[figma-bridge/docs/specs/dev-ops|dev-ops.md]] holds the pipeline that stamps that version, builds
 the artifacts and publishes them. A release pull request merging starts that pipeline, and the
@@ -383,7 +443,9 @@ report that same version. There is therefore no separate checksum step to get wr
 server + env expansion in `.mcp.json`) and `slackapi/slack-mcp-plugin`
 (the official Claude Code plugin structure).
 
-### 5.1 The Figma plugin payload
+#### 5.1 The Figma plugin payload
+
+Serves intent 10.
 
 The package holds the built Figma plugin: `manifest.json` plus `dist/code.js` and `dist/ui.html`.
 `figma-setup` (§6.7) materialises the payload at a stable, user-owned location. The reason is the
@@ -417,9 +479,11 @@ The shape follows from four constraints:
    directory. That directory is ephemeral and reclaimed.
 
 A stale payload is safe. The version handshake refuses a mismatched Figma plugin loudly
-(principle B2, [[figma-bridge/docs/specs/version-handshake|version-handshake.md]]).
+(principle 2, [[figma-bridge/docs/specs/version-handshake|version-handshake.md]]).
 
-## 6. Components
+### 6. Components
+
+Serves intents 4 and 11.
 
 **At a glance.** The Claude Code plugin holds five skills (the knowledge) and two agents (the
 executors). This section introduces each skill before the agents that consume it.
@@ -434,9 +498,11 @@ reviewer skill below:
 | Diagnose connection / version | `figma-connection` (§6.6) | — (main-agent guidance)                                        |
 | Set up Figma; customize style | `figma-setup` (§6.7)      | — (materialises the Figma payload; authors `figma-bridge-prefs`, not shipped) |
 
-### 6.0 Skill charter — what goes where
+#### 6.0 Skill charter — what goes where
 
-This section makes the [[figma-bridge/docs/principles|P1]] partition concrete for each skill. It
+Serves intent 11.
+
+This section makes the [[figma-bridge/docs/principles|principle 14]] partition concrete for each skill. It
 states what each skill holds, and what each skill must route to another owner. This is the
 boundary the other subsections implement.
 
@@ -455,7 +521,9 @@ goes to `figma-reviewer`. The verification floor and the destructive-op floor go
 Reporting tool friction goes to `figma-feedback`. Connection and version go to
 `figma-connection`.
 
-### 6.1 Skill — `figma-design`
+#### 6.1 Skill — `figma-design`
+
+Serves intents 11 and 12.
 
 Purpose: teach the agent how to operate the tool surface well. The skill deliberately does not
 encode visual taste or a house style. How the outcome looks is the user's to specify, per request.
@@ -484,12 +552,11 @@ design are local variables (design tokens), shared styles, or components in use.
 - **Reuse before create.** Search for an existing component or token before you create a new one.
 - **"check my selection"** → `inspect` the selection. Then describe it. Read it. Do not assume it.
 - **Mind token usage.** Batch the calls. Prefer scoped reads. Do not re-scan the whole document.
-- (The list grows as new rules appear in use.)
 
 **Reading the turn-start presence block.** Every turn opens with the injected `figma_bridge:` block
 ([[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]). Its per-file `pending_edits` and
 `pending_edits_state` fields say what the user changed since the last drain. What to do about them
-is tool usage (P1), which is how the agent operates this surface. That reading has no defensible
+is tool usage (principle 14), which is how the agent operates this surface. That reading has no defensible
 alternative, so the design loop holds it, and the connection skill (§6.6) does not:
 
 - **`pending_edits > 0`** → call `pull_changes({fileKey})` before you act on that file's existing
@@ -528,7 +595,7 @@ design-system-first, component-first and everything-responsive. A user's `figma-
 raise them to a strict (proactive) level. It may also supply concrete values (tokens, spacing
 scale, type ramp, naming). Per the extension-point backstop this skill defers to
 `figma-bridge-prefs` when installed. See
-[[figma-bridge/docs/specs/customization|customization.md]] (P1).
+[[figma-bridge/docs/specs/customization|customization.md]] (principle 14).
 
 **Verification discipline:** `export` PNG plus a `get_node` or `inspect` read-back. The read-back
 proves the `var(…)` bindings and the `INSTANCE` types.
@@ -544,7 +611,9 @@ proves the `var(…)` bindings and the `INSTANCE` types.
   Claude Code plugin does not ship `docs/specs/expression-formats.md`, so this cannot be a live
   pointer. Author it from that spec. Keep it in sync.
 
-### 6.2 Agent — `figma-designer`
+#### 6.2 Agent — `figma-designer`
+
+Serves intents 9 and 13.
 
 A subagent that consumes `figma-design`. Loop: request → plan → build through the MCP tools →
 `export` and read-back check → self-review → iterate. The plan step is DS → components → layout
@@ -561,10 +630,12 @@ user's `figma-bridge-prefs` overlay as its first step, when present. It then rea
 The subagent calls `record_feedback` (§7) when it hits a tool limit. The `figma-feedback` skill
 (§6.3) guides that call.
 
-### 6.3 Skill — `figma-feedback`
+#### 6.3 Skill — `figma-feedback`
+
+Serves intents 14 and 15.
 
 The plugin-layer guidance on when and how to report. It is the opinion layer over
-feedback-system.md's neutral tools (P1). `figma-designer` consumes it automatically, inline, the
+feedback-system.md's neutral tools (principle 14). `figma-designer` consumes it automatically, inline, the
 moment it hits friction. The main agent consumes it manually, on "file feedback". A separate
 feedback agent therefore folds into it. The skill defines two flows, one per category. Each flow
 carries a standardized `record_feedback` body format and a worked example. The skill records one
@@ -675,7 +746,7 @@ _Body format:_
 **Why it helps:** <fewer steps / simpler / less error-prone>
 ```
 
-_Example (real):_ `category: proposals`, title
+_Example:_ `category: proposals`, title
 _"instance text-child id is deterministic — skip the per-instance get_node"_:
 
 ```
@@ -691,8 +762,8 @@ one call. It unblocks a capability that needed a hack. It cuts read tokens on a 
 improves read-back fidelity. It removes guesswork, such as least-surprise defaults and semantic
 ids over opaque ones. Skip cosmetic ideas, one-off ideas, and cheaply-worked-around ideas.
 
-The eight high-value categories are below. They are grounded in Anthropic's _Writing effective
-tools for AI agents_ and in this project's own scars.
+The eight high-value categories are below. They follow Anthropic's _Writing effective tools for
+AI agents_.
 `references/high-value-proposals.md` holds the full worked examples.
 
 1. **Workflow consolidation.** Collapse A→B→C into one tool or arg. This is the shortcut,
@@ -709,13 +780,15 @@ tools for AI agents_ and in this project's own scars.
 litmus. `references/high-value-proposals.md` holds the full taxonomy and the worked project
 examples. The agent loads that file only when it composes a proposal.
 
-### 6.4 Skill — `figma-reviewer`
+#### 6.4 Skill — `figma-reviewer`
+
+Serves intents 13 and 16.
 
 This skill reviews a design (the artifact) against quality dimensions. It reports the findings in
 a standardized format. It is distinct from `figma-feedback`, which reviews the tool. The
 `figma-reviewer` agent (§6.5) consumes it. `figma-designer` also consumes it, as a self-review
 gate before it calls a build done. The skill reads through `inspect`, `get_node` and `export`.
-That is the read-back discipline that proved the dashboards.
+That is the read-back discipline of §6.1.
 
 **Dimensions:**
 
@@ -760,10 +833,12 @@ the file uses its own detected tokens, scale and ramp consistently. It also ship
 accessibility how-to: the contrast-ratio formula and interactive-node detection. The concrete
 standards are a user preference. Those are the house scale, the token set, the type ramp, the
 naming rules, and the accessibility thresholds (WCAG/contrast/touch-target/text-size).
-`figma-bridge-prefs/references/review-standards.md` supplies them when installed (P1). See
+`figma-bridge-prefs/references/review-standards.md` supplies them when installed (principle 14). See
 [[figma-bridge/docs/specs/customization|customization.md]].
 
-### 6.5 Agent — `figma-reviewer`
+#### 6.5 Agent — `figma-reviewer`
+
+Serves intents 9 and 16.
 
 A dedicated subagent that consumes the `figma-reviewer` skill (§6.4). It matches the delegate
 model. It keeps a review's heavy read output out of the main context. Loop: read the target
@@ -777,20 +852,24 @@ It then reads that overlay's `review-standards.md` (per
 (sonnet, and opus for large or complex reviews). `figma-designer` also runs it as its self-review
 gate.
 
-### 6.6 Skill — `figma-connection`
+#### 6.6 Skill — `figma-connection`
+
+Serves intent 17.
 
 Main-agent guidance on how to diagnose and recover the connection. The symptoms are a stale or
 mismatched server or Figma plugin, a failed handshake, and a Figma payload that needs refreshing
 (§5.1). Unlike the three build-loop skills (§6.1/§6.3/§6.4), this skill is not part of the design
 loop. The main agent runs it when a call cannot reach Figma, or when the version handshake reports
 a mismatch. This skill wraps the connection mechanism and the handshake mechanism. §8 owns both
-(app-semver major.minor per B2). This skill is the layer over §8 that says when and how to react.
+(app-semver major.minor per principle 2). This skill is the layer over §8 that says when and how to react.
 It reads the presence block only for what it diagnoses: which files are addressable, and
 which just went offline. The block's drain mechanics (`pending_edits` / `pending_edits_state`) are
 design-loop tool usage, and `figma-design` (§6.1) holds them. **Structure:** `SKILL.md` (symptoms
 → diagnosis → recovery) → `references/` as needed.
 
-### 6.7 Skill — `figma-setup` (Figma plugin setup + customization layer)
+#### 6.7 Skill — `figma-setup` (Figma plugin setup + customization layer)
+
+Serves intents 10 and 18.
 
 A shipped helper with two responsibilities:
 
@@ -801,7 +880,7 @@ A shipped helper with two responsibilities:
 
 **The overlay.** `figma-bridge-prefs` is the user-authored preference skill, and it is NOT
 shipped. It holds taste, concrete values (tokens, spacing scale, type ramp, naming), and any
-stricter-than-basic standard. It overrides the shipped skills' basic floor upward (P1).
+stricter-than-basic standard. It overrides the shipped skills' basic floor upward (principle 14).
 `figma-setup` instantiates it on explicit opt-in from a shipped, inert template
 (`references/figma-bridge-prefs-template/`). That template's skill file ships as `SKILL.md.tmpl`,
 and `figma-setup` renames it to `SKILL.md` on copy. `figma-setup` owns its later updates.
@@ -809,7 +888,9 @@ and `figma-setup` renames it to `SKILL.md` on copy. `figma-setup` owns its later
 layer's SSOT. The layer is the partition, the load path, and the hard floor the reviewer checks.
 This section only catalogs the layer.
 
-## 7. Feedback
+### 7. Feedback
+
+Serves intents 14 and 15. [[figma-bridge/docs/specs/feedback-system|feedback-system.md]] owns the mechanism.
 
 [[figma-bridge/docs/specs/feedback-system|feedback-system.md]] owns the feedback mechanism. That
 mechanism holds neutral meta-tools. `record_feedback` captures an item. `list_feedback`,
@@ -847,11 +928,12 @@ The Claude Code plugin's package holds that mechanism, and it adds the plugin-la
   is part of the packaging layer, not part of the feedback mechanism itself.
 
 Local Markdown capture is always available. Filing to GitHub has two paths. The anonymous path
-uses the Worker. It goes live when the Worker is deployed, and the bundle already holds
-its URL. The logged-in path goes direct to GitHub with the user's own token, and it uses no
+uses the Worker, and the bundle holds its URL. The logged-in path goes direct to GitHub with the user's own token, and it uses no
 Worker. Neither path puts a shared credential on the client.
 
-## 8. Connection lifecycle
+### 8. Connection lifecycle
+
+Serves intents 1, 17 and 19.
 
 Connection plumbing is why a user only opens the Figma plugin and talks after install (see
 [[figma-bridge/docs/specs/overview|overview.md]] → Connection lifecycle):
@@ -862,9 +944,9 @@ Connection plumbing is why a user only opens the Figma plugin and talks after in
 - The MCP server auto-starts a shared relay when none is running. That relay is a detached
   singleton on `:18080`, and it outlives any single session. Many Figma files and many Claude Code
   sessions therefore all pair through the one relay. Each Figma plugin has its own channel.
-  `packages/relay` is already multi-channel: `channels: Map<channel, Set<client>>`. The agent
+  `packages/relay` is multi-channel: `channels: Map<channel, Set<client>>`. The agent
   chooses the target file and channel explicitly. It calls `connect` by `fileKey`, and the server
-  resolves `fileKey`→channel. The server never auto-guesses the channel (B3).
+  resolves `fileKey`→channel. The server never auto-guesses the channel (principle 3).
 
 **Dual-mode server.** The server and the relay ship in the same artifact. With `--relay` the
 entrypoint runs the relay. Without `--relay` the entrypoint runs the MCP stdio server. To start
@@ -875,14 +957,16 @@ multi-session shared-relay model stays.
 
 **Version / connection diagnosis: decoupled.**
 [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] owns the version handshake
-(app-semver, major.minor per B2). The packaging layer does not restate its mechanism.
+(app-semver, major.minor per principle 2). The packaging layer does not restate its mechanism.
 The Claude Code plugin's only version touch-point is a diagnosis and response skill,
 `figma-connection` (§6.6). When the handshake reports a mismatch, or when a connection is off,
 the skill guides the user through the fix. One fix is to update the Claude Code plugin and to run
 `figma-setup` again. That run replaces the Figma payload's contents at its stable path (§5.1),
 with no re-import. The other fix is to diagnose a stale server.
 
-## 9. Testing — remote-VM clean room
+### 9. Testing — remote-VM clean room
+
+Serves intents 1, 4 and 5, and [[figma-bridge/docs/specs/dev-ops|dev-ops.md]] intents 8 and 9.
 
 The claim under test is _"a developer who installs the plugin and has `bun` succeeds."_ Prove it
 on a fresh remote VM with `bun` installed but no other dev tools. The gate is an install
@@ -917,7 +1001,24 @@ The feedback harness is headless-testable in CI. That covers the schema validati
 routing. The package build is headless-testable too. That covers the server bundle and the Figma
 payload assembly.
 
-## 10. Open items & deferred
+## Acceptance criteria
 
-- **One-click install.** It is not possible today. There is no official scheme. Revisit it if
-  Claude Code adds one.
+Run each command from the repository root.
+
+- [ ] `jq -r '.plugins | length' .claude-plugin/marketplace.json` prints `1`, and `jq -r '.plugins[0].source.source' .claude-plugin/marketplace.json` prints `npm` (intent 3).
+- [ ] `jq -r '.plugins[0].source.version' .claude-plugin/marketplace.json | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'` exits 0 (intent 3).
+- [ ] `jq -e '(.dependencies // .optionalDependencies // .scripts) == null' plugin/package.json` exits 0, and `ls plugin | grep -i lock` prints nothing (intent 5).
+- [ ] `jq -r '.bin["figma-agent-bridge"]' plugin/package.json` prints `bin/server.js` (intent 4).
+- [ ] `ls plugin/skills | wc -l` prints `5`, `ls plugin/agents | wc -l` prints `2`, and `test ! -e plugin/commands` exits 0 (intent 4).
+- [ ] `jq -r '.mcpServers["figma-agent-bridge"].command' plugin/.mcp.json` prints `bun` (intents 2 and 19).
+- [ ] `jq -r '.hooks.PreToolUse | length' plugin/hooks/hooks.json` prints `1`, and its matcher is `mcp__(figma-bridge|plugin_figma-agent-bridge_figma-agent-bridge)__.*` (intent 6).
+- [ ] `jq -r '.hooks.SessionEnd[0].hooks[0].command' plugin/hooks/hooks.json` names `hooks/session-end` (intent 7).
+- [ ] `grep -l '^tools:' plugin/agents/*.md` prints nothing (intent 9).
+- [ ] `test -f plugin/skills/figma-setup/references/figma-bridge-prefs-template/SKILL.md.tmpl && test ! -e plugin/skills/figma-setup/references/figma-bridge-prefs-template/SKILL.md` exits 0 (intent 18).
+- [ ] `bun run build && bash scripts/assert-install.sh` exits 0 (intents 4 and 5, §9).
+- [ ] After a `figma-setup` run, `test -d ~/.figma-agent-bridge/figma-plugin && test ! -L ~/.figma-agent-bridge/figma-plugin && test -f ~/.figma-agent-bridge/figma-plugin/manifest.json` exits 0 (intent 10).
+
+## Open questions
+
+- **One-click install.** Claude Code has no official one-click install scheme. Revisit the install
+  steps if Claude Code adds one.

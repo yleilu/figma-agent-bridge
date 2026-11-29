@@ -15,8 +15,8 @@ related:
 
 # Modern Professional Figma Practice
 
-> Reference for principle **T9** (the tool surface makes this workflow effortless) and
-> for the plugin layer, which prefers it (P1). This doc is descriptive, not normative.
+> Reference for **principle 12** (the tool surface makes this workflow effortless) and
+> for the plugin layer, which prefers it (principle 14). This doc is descriptive, not normative.
 > It records how professionals build in Figma so both layers can target it.
 
 ## Why this matters
@@ -28,8 +28,8 @@ structure. The gap between the two is the difference in output. One output looks
 The other looks like real design work, and it survives editing, theming, and dev handoff.
 
 The professional workflow rests on three pillars. For each: what pros do, the naive
-contrast, what the tool layer must make effortless (T9), and what the plugin layer
-should prefer (P1).
+contrast, what the tool layer must make effortless (principle 12), and what the plugin layer
+should prefer (principle 14).
 
 ---
 
@@ -50,8 +50,8 @@ overlays/badges/floating elements. Pros almost never use it inside content.
 
 **Naive contrast:** pins everything at x/y and re-nudges on every content change → brittle, non-responsive, wrong CSS on handoff.
 
-Tool must make effortless (T9): set `layoutMode` (+ wrap) as the natural default for any container. Set per-axis `HUG|FILL|FIXED` + min/max. Set per-side padding + `gap`/`AUTO`. Set both alignment axes. Take all of these in one call. Create a nested tree cheaply. Give an explicit per-child `ABSOLUTE` opt-out. Discourage raw x/y on auto-layout children. Use a no-op and a warning.
-Plugin layer prefers (P1): use auto-layout first. Use absolute only for true overlays.
+Tool must make effortless (principle 12): set `layoutMode` (+ wrap) as the natural default for any container. Set per-axis `HUG|FILL|FIXED` + min/max. Set per-side padding + `gap`/`AUTO`. Set both alignment axes. Take all of these in one call. Create a nested tree cheaply. Give an explicit per-child `ABSOLUTE` opt-out. Discourage raw x/y on auto-layout children. Use a no-op and a warning.
+Plugin layer prefers (principle 14): use auto-layout first. Use absolute only for true overlays.
 
 ---
 
@@ -73,8 +73,8 @@ duplicated layouts.
 
 **Naive contrast:** duplicates whole layouts per state, detaches to edit → unmaintainable, no shared library.
 
-Tool must make effortless (T9): create-component and combine-as-variants as single calls. Add or edit all four property types (variant/boolean/text/instance-swap), including defaults and preferred values. Set instance properties without detaching. This is the most common authoring action. Expose nested props to the parent. Make base/nested composition easy. Cover the full slot lifecycle: define, guardrails and fill, with graceful fallback. Give reads that report variant props, component props, and current overrides. Warn on variant-permutation explosion.
-Plugin layer prefers (P1): componentize repeated UI. Choose variant vs property vs slot by intent. Keep one property per axis.
+Tool must make effortless (principle 12): create-component and combine-as-variants as single calls. Add or edit all four property types (variant/boolean/text/instance-swap), including defaults and preferred values. Set instance properties without detaching. This is the most common authoring action. Expose nested props to the parent. Make base/nested composition easy. Cover the full slot lifecycle: define, guardrails and fill, with graceful fallback. Give reads that report variant props, component props, and current overrides. Warn on variant-permutation explosion.
+Plugin layer prefers (principle 14): componentize repeated UI. Choose variant vs property vs slot by intent. Keep one property per axis.
 
 ---
 
@@ -95,8 +95,8 @@ use **Styles** where variables can't reach (composite effects, gradients, text/g
 
 **Naive contrast:** hard-codes hex/px on each node, names by hue, duplicates files for dark mode → drift no theme switch can fix.
 
-Tool must make effortless (T9): create variables, collections and modes as first-class ops. Set any property by variable binding (by name/id). Keep raw literals the exception. Alias in one op. Set per-mode values atomically. Scope a variable at creation. Give reads that report bound-vs-hardcoded and the token/tier. Discover existing collections, modes and tokens. Reuse them, and do not duplicate them. Re-bind in bulk for normalization. Make the variable-vs-style routing clear.
-Plugin layer prefers (P1): bind to semantic tokens. Build or reuse a token system. Never hard-code values. Tokenize spacing and type, not just color.
+Tool must make effortless (principle 12): create variables, collections and modes as first-class ops. Set any property by variable binding (by name/id). Keep raw literals the exception. Alias in one op. Set per-mode values atomically. Scope a variable at creation. Give reads that report bound-vs-hardcoded and the token/tier. Discover existing collections, modes and tokens. Reuse them, and do not duplicate them. Re-bind in bulk for normalization. Make the variable-vs-style routing clear.
+Plugin layer prefers (principle 14): bind to semantic tokens. Build or reuse a token system. Never hard-code values. Tokenize spacing and type, not just color.
 
 ---
 

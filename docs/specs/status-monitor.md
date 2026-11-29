@@ -21,30 +21,78 @@ related:
 
 # Agent Status Monitor (Plugin UI)
 
-> This spec obeys [[figma-bridge/docs/principles|the principles]]. It defines the Figma plugin's
-> **UI iframe** and the **agent→UI status channel** that feeds it. The channel carries what an agent
-> reports to a human while it works. This spec also defines how the panel degrades when no agent
-> talks. [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] defines the identity
-> headers. That spec is the SSOT for them, and this spec consumes them. The agent-facing presence
-> block is a separate mechanism in the opposite direction. It carries turn-start awareness for the
-> agent, and [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] owns it. The panel's
-> version-mismatch banner (below) renders a frame.
-> [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] owns that frame's compare and
-> its wire contract. This spec covers only the banner's rendering, and its precedence among the
-> panel's connection states.
+## Requirements
 
-## Why
+### Purpose
+This spec obeys [[figma-bridge/docs/principles|the principles]]. It defines the Figma plugin's
+**UI iframe** and the **agent→UI status channel** that feeds it. The channel carries what an agent
+reports to a human while it works. This spec also defines how the panel degrades when no agent
+talks. [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] defines the identity
+headers. That spec is the SSOT for them, and this spec consumes them. The agent-facing presence
+block is a separate mechanism in the opposite direction. It carries turn-start awareness for the
+agent, and [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] owns it. The panel's
+version-mismatch banner renders a frame.
+[[figma-bridge/docs/specs/version-handshake|version-handshake.md]] owns that frame's compare and
+its wire contract. This spec covers only the banner's rendering, and its precedence among the
+panel's connection states.
 
-The Figma plugin's panel today is an operator console. It holds a status pill, a connect/port form, a
-disconnect button, a channel readout, and a feedback list with per-item **Send** buttons. That
-surface assumes a human drives the bridge. The bridge is now agent-driven and always-on. So the panel
-should instead answer the one question a human actually has while an agent builds in their file.
+### Intent
+1. The panel must render exactly one mode at a time: the roster, or one connection or fallback
+   state, never both. It must render agent rows only while the relay socket is up.
+2. A live `major.minor` skew between the Figma plugin and the server must replace the roster with
+   the version mismatch banner. The banner names both versions and no stale side, and it clears
+   on a matching connect.
+3. The panel must never claim silence while command traffic is flowing.
+4. The roster must show one row per agent. A session must become a group only when 2 or more of
+   its agents have live rows.
+5. The panel must key each row by `agentId ?? sessionId`, and label it by
+   `label ?? agentType ?? "Agent"`. This spec adds no identity field.
+6. The progress dot of a row must carry progress only: busy, ok or error. Busy must come from
+   activity, and the agent never sets it.
+7. The text of a row must show the latest `report_status` narrative. A skeleton must render only
+   before the first narrative of the row, and an idle row never renders a skeleton.
+8. The selection bar must name the current selection and page of the user only in the roster
+   mode. It must never carry connection state, and it must never compete with the progress dot of
+   a row.
+9. `report_status` must replace the single live line of the calling agent on the panel of one
+   file. It must never reach the sandbox of the Figma plugin.
+10. The relay must store and broadcast the status records without interpreting Figma commands.
+11. A reopened or reloaded Figma plugin must render the agents that already work, at once.
+12. The status store must be in memory only, and it must never write to disk.
+13. Every row must expire when its source goes quiet, so that a row never outlives its agent. A
+    derived row must expire 30 seconds after the last command frame of its session.
+14. A reported row must replace the derived row of the same session, and any reported row must
+    replace the anonymous derived row. A derived frame never revives a replaced row.
+15. The text of a derived row must name the class of the call, and it must never read as a
+    narrative.
+16. Derived presence must stay inside the UI iframe: no frame, no endpoint and no wire field. The
+    relay never stores a derived row.
+17. Without the cleanup hooks, each row must still mute and disappear through the idle fade and the
+    backstop TTL.
+18. The panel must never fail on missing identity. An agent with no identity still shows as a
+    row.
+19. The panel must hold no feedback list, no connect or port form, no Disconnect button and no
+    channel readout.
+20. The panel window must be resizable, with a default of about 340×400 and a minimum of about
+    340×160.
+
+## Design
+
+### Why
+
+Serves intents 1 and 19.
+
+An operator console (a status pill, a connect/port form, a disconnect button, a channel readout and
+a feedback list) assumes that a human drives the bridge. The bridge is agent-driven and always-on.
+So the panel answers the one question a human actually has while an agent builds in their file.
 The question is: who is working, what are they doing right now, and what am I pointing at
 while they do it. The reason is that the user keeps selecting in the same file the agent is editing.
 The panel becomes a live **status monitor**. It holds one row per active agent, and the agent itself
 drives that row. It also holds a connection fallback for when nothing is talking.
 
-## What it shows — the display model
+### What it shows — the display model
+
+Serves intents 1, 2 and 3.
 
 The panel renders in exactly one of two modes each frame. The rule is a **strict either/or**: the
 roster, or a connection/fallback state, never both. The connection/fallback mode itself covers
@@ -92,7 +140,9 @@ flowchart TB
      state asserts silence. It may render only when the panel is genuinely carrying nothing: no
      reported row, and no command frame within the derived window.
 
-### The roster — adaptive Tree
+#### The roster — adaptive Tree
+
+Serves intent 4.
 
 The roster holds one row per agent. Its session grouping adapts to how many agents a session has
 live:
@@ -110,7 +160,9 @@ Each row carries a **progress dot**, a **label**, the **status text** (or a skel
 **relative timestamp**. The two live signals are the progress dot and the text/skeleton. The next
 section defines them. Lifecycle covers how they transition over time.
 
-### Row anatomy — two independent signals
+#### Row anatomy — two independent signals
+
+Serves intents 6 and 7.
 
 A row carries two signals that mean different things, so neither is overloaded onto the other:
 
@@ -130,7 +182,9 @@ A **busy** row is emphasised, so a run of adjacent busy rows reads as one contin
 separate pills. The design system owns the exact treatment: a full-width, no-radius fill in Figma's
 layers-panel style. This spec does not restate it.
 
-### Selection bar — roster-scoped context
+#### Selection bar — roster-scoped context
+
+Serves intent 8.
 
 A thin one-line **selection bar** sits above the roster, and above only the roster. The bar names
 what the user currently has selected, and it renders the **current page** at the right. The bar is
@@ -163,7 +217,9 @@ the current page, the number of selected nodes, and their common kind (or mixed)
 [[figma-bridge/docs/specs/overview|overview.md]]) stay agent-facing, shallow and count-only, and they
 gain no kind.
 
-### Styling
+#### Styling
+
+Serves intent 20.
 
 The panel matches native Figma UI as closely as possible.
 [[figma-bridge/docs/specs/design-system|design-system.md]] owns all concrete styling: the Figma color
@@ -172,9 +228,11 @@ spec references that styling and does not duplicate it. The only UI parameter th
 the window:
 
 - **Window:** the window is resizable via `figma.ui.resize`. The default is ~340×400 and the minimum
-  is ~340×160, so one agent up to many render gracefully. This replaces today's fixed 340×280.
+  is ~340×160, so one agent up to many render gracefully.
 
-## Identity & grouping
+### Identity & grouping
+
+Serves intents 4 and 5.
 
 The panel keys and groups rows entirely from the request `meta` identity headers.
 [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] owns the header mechanism. This spec
@@ -190,9 +248,11 @@ owns the keying and labelling policy below.
 This spec introduces no new identity field. `label` is the only agent-authored addition. It rides the
 status push (below), not `meta`.
 
-## The transport — `report_status`
+### The transport — `report_status`
 
-A new agent-facing MCP tool lets an agent report its own status. It is a **file-addressed,
+Serves intents 6 and 9.
+
+An agent-facing MCP tool lets an agent report its own status. It is a **file-addressed,
 non-facade meta-tool**, and a sibling of `record_feedback`. It carries the shared
 `fileTargetParamsSchema`, so it receives `fileKey` and the injected identity headers.
 
@@ -217,11 +277,13 @@ report_status({
 - **File-scoped delivery.** It targets one file's channel via `channelFor(fileKey)`. It does not use
   the existing all-files `notify()` fan-out.
 
-### Store & flow
+#### Store & flow
+
+Serves intents 7, 10, 11 and 12.
 
 The relay owns an in-memory, per-channel status map. It is the only actor that sees every session on
 a file. A per-session MCP server sees only its own agents. The relay alone can therefore replay the
-full multi-session picture. The relay stays a **dumb transport (B1)**: it stores `agent-status`
+full multi-session picture. The relay stays a **dumb transport (principle 1)**: it stores `agent-status`
 frames and broadcasts them without interpreting Figma commands. The MCP server decides what each
 frame says. It already knows which tool it is calling. No command-parsing is therefore pushed into
 the relay.
@@ -257,8 +319,7 @@ into the channel map by `key` and broadcasts it:
   A short activity-quiet window flips it too. The dot then stops pulsing (green `ok` / red `error`),
   and the last `text` stays.
 - **Replay:** on the Figma plugin's `register`, the relay replays the channel's current records. A
-  reopened or reloaded Figma plugin therefore renders the agents already working at once. This
-  mirrors today's `feedback-sync`.
+  reopened or reloaded Figma plugin therefore renders the agents already working at once.
 - **Remove:** the `SubagentStop` and `SessionEnd` hooks send `{ sessionId, agentId? }` with an HTTP
   POST. The relay removes matching records from every channel map and broadcasts the removal. The
   hooks carry no `fileKey`, so removal is keyed by `sessionId`/`agentId` across files. That is
@@ -267,7 +328,9 @@ into the channel map by `key` and broadcasts it:
 The store is in-memory only. It is never written to disk, unlike feedback. It self-heals: a relay
 restart starts empty and repopulates from the next frames.
 
-## Derived presence — traffic is presence
+### Derived presence — traffic is presence
+
+Serves intents 3, 14, 15 and 16.
 
 Every row above is born from a **push**: a `report_status`, or the server's busy+skeleton frame. The
 server sends that frame only for an identity-bearing command. Both pushes enrich a fact the panel can
@@ -277,7 +340,7 @@ while an hour of commands flowed through it. That is not a missing nicety. It is
 about the file. The panel tells the user that nobody is working while an agent edits under their
 cursor. So the roster holds a second, lower tier that the panel derives itself:
 
-> The panel must never claim silence while command traffic is flowing.
+**The rule:** the panel must never claim silence while command traffic is flowing.
 
 - **Source: the frames already in hand.** Each command frame the Figma plugin receives, before it
   dispatches the frame to its sandbox, is evidence of a live agent. There is no new frame, no new
@@ -312,7 +375,9 @@ The tier is panel-local. Derived rows exist only inside the Figma plugin's UI if
 them. The relay never stores them, never broadcasts them, and they never reach another Figma plugin.
 A `status-sync` replay repaints the reported rows and leaves the derived ones alone.
 
-### The ghost rule — a row never outlives its agent
+#### The ghost rule — a row never outlives its agent
+
+Serves intent 13.
 
 Presence is a claim about now, so every row expires when its source goes quiet. Each tier sets its
 own clock. The new tier must never receive a row it can never retire:
@@ -331,7 +396,9 @@ latest reporter, and it says nothing about the one that ended. But a human who r
 earlier agent sees a ghost that appears to be still working. `sessionId` and `agentId` are the fields
 that separate the two (§ Identity & grouping). No timeout can separate agents that share a key.
 
-## Lifecycle — busy / idle / removed
+### Lifecycle — busy / idle / removed
+
+Serves intents 6, 7 and 13.
 
 Two timescales drive a row. The fast **activity** state has a timescale of seconds, and it covers the
 dot and the skeleton. The slow **presence** state has a timescale of minutes: muted, then gone.
@@ -369,9 +436,11 @@ stateDiagram-v2
 `IDLE_MS` and `TTL_MS` are single tuning constants: `IDLE_MS` ≈ 45–60s, and `TTL_MS` ≫ `IDLE_MS`, in
 minutes. The busy→idle activity-quiet window is a few seconds.
 
-## Hooks
+### Hooks
 
-This feature adds three `hooks.json` entries. They sit alongside the existing `PreToolUse` identity
+Serves intent 17.
+
+Three `hooks.json` entries serve this feature. They sit alongside the existing `PreToolUse` identity
 injector and the `UserPromptSubmit` presence hook. The Claude Code plugin delivers all of them, per
 [[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]]:
 
@@ -390,13 +459,13 @@ already forwards (§ Store & flow). It realises the intended per-tool "clear to 
 `PreToolUse` ping. It also avoids a second `PreToolUse` hook that races the identity injector on
 `updatedInput`.
 
-## Wire additions
+### Wire additions
 
-New relay-level frames, transport only, not Figma commands:
+Serves intents 10 and 16.
 
 The per-agent **status record** is
 `{ key, sessionId, agentId?, agentType?, label?, level, text, activity, updatedAt }`. `text` is
-`null` while the row is a skeleton, with no narrative yet. `activity` is `"busy" | "idle"`. New
+`null` while the row is a skeleton, with no narrative yet. `activity` is `"busy" | "idle"`. The
 relay-level frames and endpoints, transport only, not Figma commands:
 
 | Frame / endpoint | Direction | Payload / effect |
@@ -408,7 +477,7 @@ relay-level frames and endpoints, transport only, not Figma commands:
 | `POST /agent-status/remove` | `SubagentStop` / `SessionEnd` hooks → relay (HTTP) | `{ sessionId, agentId? }` — remove rows |
 | `version-mismatch` | relay → plugins (one channel) | `{ plugin, server }` — **route-only**: the relay stores nothing. Unlike `agent-status`, it is never a roster row and it is never TTL-swept. [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] owns the frame, its server-side compare, and the `{ channel, plugin, server }` shape it arrives in. |
 
-These are new message types, not changes to existing command/reply framing. They therefore carry no
+These are separate message types, not changes to the command/reply framing. They therefore carry no
 version-skew risk beyond additive handling. An older Figma plugin simply ignores an unknown broadcast
 type.
 
@@ -417,20 +486,24 @@ command frames it already receives. It therefore needs no frame, no endpoint and
 wire. A derived row carries only one mark, that it is derived. That mark is panel-local and never
 serialized.
 
-## What is removed from the panel
+### What is removed from the panel
 
-The status monitor replaces the old surface of the Figma plugin's UI iframe. Removed:
+Serves intent 19.
 
-- the **feedback panel** and its per-item **Send** buttons. Feedback moves to an agent-driven flow
+The Figma plugin's UI iframe holds none of these controls:
+
+- the **feedback panel** and its per-item **Send** buttons. Feedback uses an agent-driven flow
   (see Out of scope).
 - the **connect / port form** and **Retry**. Connection is automatic, and discovery is internal.
 - the **Disconnect** button. There is no manual disconnect.
 - the **channel readout**. The channel is internal transport, never agent- or human-facing.
 
-The underlying relay connection, discovery, presence, and B3 identity plumbing are unchanged. Only
-what the Figma plugin's UI iframe renders changes.
+This spec covers only what the Figma plugin's UI iframe renders. The relay connection, discovery,
+presence and principle 3 identity plumbing are outside it.
 
-## The agent-facing skill
+### The agent-facing skill
+
+Serves intent 9.
 
 Knowing when and what to `report_status` is guidance, not mechanism. An agent-facing **skill** in the
 Claude Code plugin owns that guidance, not this spec. The skill's job is to prompt an agent to report
@@ -439,7 +512,9 @@ The skill also prompts the agent to choose an appropriate `level`. It prompts th
 `label` when the default (`agentType`) is unhelpful. This spec defines only the tool and the panel it
 feeds.
 
-## Degrade / fallback
+### Degrade / fallback
+
+Serves intents 2, 3, 11, 17 and 18.
 
 - **No `PreToolUse` identity hook** (headers absent) → `sessionId`/`agentId` are absent. The panel
   keys an agent that still calls `report_status` by a self-supplied `label`, when it gives one.
@@ -462,13 +537,35 @@ feeds.
   skewed connect keeps re-asserting it. The absence of a frame after a healthy reconnect is the
   clear. No separate "matched" push is needed.
 
-## Out of scope
+### Out of scope
 
-- **Feedback send-flow.** This spec removes the feedback UI. The button is gone, and how feedback is
-  sent now is a separate follow-up spec. That spec covers an agent-driven send path.
-  `record_feedback` (writing feedback) is unchanged.
+Serves intent 19.
+
+- **Feedback send-flow.** The panel holds no feedback UI.
+  [[figma-bridge/docs/specs/feedback-system|feedback-system.md]] owns the agent-driven send path.
+  `record_feedback` (writing feedback) is outside this spec.
 - **`meta` identity injection.** [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] and
   its implementation own the `PreToolUse` hook and the `sessionId`/`agentId`/`agentType` plumbing.
-  This spec does not build them. This panel consumes those headers.
+  This panel consumes those headers.
 `report_status` is a non-facade meta-tool, and a sibling of `record_feedback`.
 [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]'s count formula records it.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `(cd packages/figma-plugin && bun test src/panel-view.test.ts)` (intents 1, 2 and 8).
+- [ ] `(cd packages/figma-plugin && bun test src/derived-presence.test.ts -t 'the panel never claims silence')` (intent 3).
+- [ ] `(cd packages/figma-plugin && bun test src/roster.test.ts)` (intents 4 and 18).
+- [ ] `(cd packages/relay && bun test test/relay.test.ts -t 'agent-status store')` (intents 7, 10, 11 and 13).
+- [ ] `(cd packages/server && bun test test/tools/report-status.test.ts test/integration/report-status.test.ts)` (intents 9 and 18).
+- [ ] `(cd packages/figma-plugin && bun test src/derived-presence.test.ts -t 'the spec numbers|sweepDerived')` (intent 13).
+- [ ] `(cd packages/figma-plugin && bun test src/derived-presence.test.ts -t 'mergeStatus')` (intent 14).
+- [ ] `(cd packages/figma-plugin && bun test src/derived-presence.test.ts -t 'classifyCommand|deriveRow')` (intents 15 and 18).
+- [ ] The panel keys each row by `agentId ?? sessionId` and labels it by `label ?? agentType ?? "Agent"` (intent 5).
+- [ ] The progress dot shows busy, ok or error only. Busy comes from activity, and the agent never sets it (intent 6).
+- [ ] The relay holds the status store in memory and writes no status record to disk (intent 12).
+- [ ] No frame, endpoint or wire field carries a derived row, and the relay stores none (intent 16).
+- [ ] With no cleanup hook, each row mutes after the idle fade and disappears after the backstop TTL (intent 17).
+- [ ] The panel holds no feedback list, no connect or port form, no Disconnect button and no channel readout (intent 19).
+- [ ] The panel window is resizable. Its default size is about 340×400, and its minimum size is about 340×160 (intent 20).

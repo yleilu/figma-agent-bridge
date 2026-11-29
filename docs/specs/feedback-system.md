@@ -16,31 +16,63 @@ related:
 
 # figma-agent-bridge — Feedback System
 
-> This spec defines a dogfooding loop. The agent records the friction it finds while it drives
-> the server. At the end of a unit of work the agent runs a fast three-way gate with the user:
-> Report, Defer or Discard. On Report the agent files every recorded item as a comment on one of
-> two standing category issues (bugs, proposals). It files the comment in one of two ways. It
-> files anonymously under a shared bot identity, through a CloudFlare Worker. It files instead
-> under the user's own GitHub account, with a token the user authorizes once in the browser.
-> `docs/principles.md` governs this feature. The transport reuses `docs/architecture.md`.
+## Requirements
 
-> The agent records. The user decides whether to ship an item, and under whose name. The agent
-> files nothing until the user picks Report at the end-of-work gate. That is the user gate. When
-> to record and how to run the review is plugin-layer guidance. The `figma-feedback` skill holds
-> that guidance (P1). It is never a tool opinion. The tools themselves are neutral mechanisms.
+### Purpose
+This spec obeys [[figma-bridge/docs/principles|the principles]], and the transport reuses
+[[figma-bridge/docs/architecture|architecture.md]]. It defines a dogfooding loop. The agent records
+the friction that it finds while it drives the server: a tool that silently no-ops, a missing
+capability, or a confusing result. Without this loop, that signal is lost at the end of the
+session. At the end of a unit of work, the agent runs a fast three-way gate with the user: Report,
+Defer or Discard. On Report, the agent files each recorded item as a comment on one of two standing
+category issues (bugs, proposals), anonymously through a CloudFlare Worker or under the GitHub
+account of the user. The agent records, and the user decides whether to file an item and under
+whose name.
 
-## Purpose
+### Intent
+1. The agent must be able to record a friction item mid-task with one neutral tool call,
+   `record_feedback`. The tool must hold no opinion about when the agent calls it.
+2. The agent must file nothing until the user picks Report at the end-of-work gate.
+3. The end-of-work gate must be one three-way choice on the whole batch. Report files each pending
+   item, Defer sends and removes nothing, and Discard removes each pending item unsent. The agent
+   must never ask the user to triage the items one by one.
+4. The user must be able to file anonymously under a shared bot identity, or as themselves under
+   their own GitHub account.
+5. The server must remember the identity choice of the user, the anonymous choice included, so that
+   the first-run attribution step does not come back.
+6. Each item must be filed as a comment on one standing GitHub issue for its category. Both identity
+   paths must comment on the same issues.
+7. No shared secret must exist on the client side. The bot token must stay in the Worker, and the
+   token of the user must stay on the machine of the user.
+8. The user must never paste a token to the agent. The user must authorize the logged-in path in the
+   browser.
+9. The anonymous endpoint must refuse each malformed, over-limit or ungated request before any
+   GitHub call, so that no anonymous caller can spend the bot token on it.
+10. A send that fails must keep the item pending for a later review, and must report the reason and
+    the recovery for each item.
+11. The free text that the user adds on Report must reach GitHub only as a report that the agent
+    composed after it investigated the problem. The raw text must never leave the machine.
+12. Feedback must never pass through the relay or the Figma plugin.
+13. The agent must offer the review only when the unit of work recorded new tool friction, and only
+    one time for that unit.
 
-While the agent uses the server it finds friction: a tool that silently no-ops, a missing
-capability, or a confusing result. Today that signal evaporates at the end of the session. This
-feature captures the signal at the moment it happens. When the user approves, the feature routes
-the signal into the project's own GitHub issues, so it can be triaged.
+## Design
+
+### Design goals
+
+Serves intents 1, 2, 3, 4, 5, 6 and 12.
+
+The agent files nothing until the user picks Report at the end-of-work gate. That is the user
+gate. When to record and how to run the review is plugin-layer guidance. The `figma-feedback`
+skill holds that guidance (principle 14). It is never a tool opinion. The tools themselves are neutral
+mechanisms. This feature captures the friction signal at the moment it happens. When the user
+approves, the feature routes the signal into the project's own GitHub issues, so it can be triaged.
 
 The design goals, in priority order:
 
 1. **Zero-friction capture**. One neutral tool call (`record_feedback`) persists an item
    mid-task without derailing. The tool holds no opinion about when the agent calls it. A
-   plugin-layer skill holds that guidance (P1).
+   plugin-layer skill holds that guidance (principle 14).
 2. **User gate**. The agent files nothing automatically. At the end of a unit of work the agent
    runs a fast three-way gate on the whole batch. The Report option reports the recorded issues
    to the developer. The Defer option holds them for a later review. The Discard option removes
@@ -57,25 +89,27 @@ The design goals, in priority order:
    per stream. The issue list stays uncluttered. Both identity paths comment on the same two
    issues. Only the comment's author differs.
 5. **Rides existing rails**. Reuse the store and the tool/handler patterns. Add the minimum new
-   surface. Keep the bridge contract uniform (B1).
+   surface. Keep the bridge contract uniform (principle 1).
 
-### Layer split (P1)
+#### Layer split (principle 14)
 
 The feature is divided across layers, so no opinion leaks into the tools:
 
 - **Tool layer**. The tool layer holds neutral capabilities. `record_feedback` is the capture
   capability. `list_feedback` / `send_feedback` / `discard_feedback` / `github_auth_start` /
   `github_auth_poll` are the review-and-file mechanism and the identity handshake. None of them
-  decide when to fire or what to send. They are non-facade meta-tools, the documented T6/T7
+  decide when to fire or what to send. They are non-facade meta-tools, the documented principles 9 and 10
   carve-out (see [Principle alignment](#principle-alignment)). They are siblings of
   `record_feedback` and `report_status`.
 - **Plugin layer**. The `figma-feedback` skill teaches the agent when to record. It teaches the
   agent when and how to run the end-of-work review: the three-way gate and the first-run form. It
   teaches the agent how to resolve identity.
   [[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]] §6.3 holds this opinionated workflow
-  (P1). A tool description never holds it.
+  (principle 14). A tool description never holds it.
 
-## Architecture
+### Architecture
+
+Serves intents 4, 6 and 12.
 
 The **record path** persists a `pending` item to a local store (below). The **send path** is
 agent-driven. At the end of a unit of work the agent reads the backlog (`list_feedback`). The
@@ -110,7 +144,7 @@ sequenceDiagram
 
     Note over Agent: end of a unit of work (skill-driven)
     Agent->>Server: list_feedback()
-    Server->>Store: read pending (bounded, T10)
+    Server->>Store: read pending (bounded, principle 13)
     Server->>Cred: read identity preference + cached identity
     Server-->>Agent: { pending[], identity }
 
@@ -157,7 +191,9 @@ sequenceDiagram
     end
 ```
 
-## Identity & authentication
+### Identity & authentication
+
+Serves intents 4, 7, 8 and 10.
 
 The logged-in path files the comment as the user, so it needs a GitHub token that acts as the
 user. The server reads that token through the **GitHub OAuth App device flow**. GitHub prescribes
@@ -169,8 +205,7 @@ user authorizes in the browser.
   needed for the device flow."_ The build embeds the `client_id`. No secret is ever distributed.
   The app owner must enable the "Enable Device Flow" setting once.
 - **Scope, and who can file.** The build sets one constant, `OAUTH_SCOPE`. Its value is
-  `public_repo` now that the repo is public. Its value is `repo` if the repo ever becomes private
-  again. GitHub lets any authenticated user comment on a public repo's issue. The logged-in path
+  `public_repo` while the repo is public, and `repo` when the repo is private. GitHub lets any authenticated user comment on a public repo's issue. The logged-in path
   is therefore open to everyone, not just collaborators. That is a key reason comments suit a
   public, community-facing tracker better than sub-issues do.
 - **The handshake** (`github_auth_start` → `github_auth_poll`):
@@ -196,7 +231,9 @@ user authorizes in the browser.
 App with Device Flow enabled (→ `client_id`). The app owner creates the two standing category
 issues and sets their numbers (`BUGS_ISSUE`, `PROPOSALS_ISSUE`).
 
-## Credential & preference store
+### Credential & preference store
+
+Serves intents 5, 7 and 10.
 
 A local store holds the identity **preference** (`anonymous` | `github`), the user's **OAuth
 token**, and the **cached identity** (`login`, `name`, `email`). Its root is
@@ -222,7 +259,9 @@ first-run attribution step never re-appears.
   unauthenticated, so the next review re-offers login. A `401` means the token is revoked or
   invalid.
 
-## Data model — one item, one Markdown file
+### Data model — one item, one Markdown file
+
+Serves intents 3 and 6.
 
 The store is a directory tree under a configurable root (default `~/.figma-agent-bridge/feedbacks`).
 Each feedback item is one Markdown file. The subdirectory is the category, and each category
@@ -277,21 +316,23 @@ dismiss) leaves every item `pending` for a later review. Report files each item 
 `sent`. Discard removes every pending item's file. Discard is not a status. The item is gone.
 There is no per-item discard. The user chooses once for the whole batch.
 
-### Filename convention
+#### Filename convention
 
 The filename is `<ISO-8601-compact>-<slug>.md`, for example
 `2026-07-06T2014-resize-node-locked.md`. The timestamp keeps files sorted and unique. The slug
 comes from the title. The slug keeps the files easy for the user to read. The server creates
 every filename.
 
-## Components
+### Components
 
-### `packages/shared`
+Serves intents 1, 6, 7, 9, 10 and 12.
+
+#### `packages/shared`
 - A `FeedbackItem` type and a `FeedbackCategory` enum (`bugs` | `proposals`), colocated with the
   existing schema exports. The enum values equal the directory names. `ws-schemas` holds no
   feedback frame types. Feedback does not travel over the relay.
 
-### `packages/server`
+#### `packages/server`
 - **`record_feedback` MCP tool**. It is a neutral capture capability. It runs entirely
   server-side. It writes the Markdown file with `status: pending`. Params: `{ category, title,
   description, tool? }`.
@@ -299,10 +340,10 @@ every filename.
   dirs, writes an item, parses and serializes frontmatter, lists `pending` (bounded), updates
   status (`markSent` / `markFailed`), and runs `discard`. `discard` removes a file outright. It
   is the removal behind `discard_feedback`. Frontmatter round-trips losslessly.
-- **`credential-store.ts`** (new). It holds the identity preference, the OAuth token and the
+- **`credential-store.ts`**. It holds the identity preference, the OAuth token and the
   cached identity. `Bun.secrets` backs it, with a `0600`-file fallback (see [Credential &
   preference store](#credential--preference-store)).
-- **`github-client.ts`** (new). It is the direct GitHub client for the logged-in path. It holds
+- **`github-client.ts`**. It is the direct GitHub client for the logged-in path. It holds
   the device flow (`startDeviceAuth`, `pollDeviceAuth`), `fetchIdentity` (`GET /user`), and
   `postIssueComment`. `postIssueComment` files a comment on the category's issue
   (`POST /repos/:o/:r/issues/:n/comments`) and returns its `html_url`.
@@ -313,7 +354,7 @@ every filename.
 - **The review-and-file meta-tools** are global. They are machine-scoped and take no `fileKey`.
   They do not spread the `fileTargetParamsSchema` mixin, exactly like `record_feedback`.
   - `list_feedback({ cursor?, limit?=100 }) → { pending: FeedbackItem[], truncated, cursor?, identity: { preference, name?, login?, email? } | null }`
-    returns a bounded page of the pending backlog (Rule A, T10). The skill drains the `cursor`
+    returns a bounded page of the pending backlog (Rule A, principle 13). The skill drains the `cursor`
     until it is exhausted, to present the whole backlog. The reply also carries the remembered
     identity, so the agent can build the gate and decide whether to ask about identity.
   - `send_feedback({ send: path[], add?: { title, description, category }, identity?: 'anonymous' | 'github' }) → { results: { path, status: 'sent' | 'failed' | 'auth-required' | 'no-access', comment_url?, error? }[] }`
@@ -344,11 +385,11 @@ every filename.
   direct logged-in path requires them client-side. `OAUTH_CLIENT_ID` and `OAUTH_SCOPE` configure
   the device flow.
 
-### `packages/figma-plugin`
+#### `packages/figma-plugin`
 - **No feedback UI and no feedback relay handling.** The panel is the status monitor. Feedback
   is agent-driven, and it never reaches the Figma plugin's UI iframe. `code.ts` is not involved.
 
-### `packages/worker` (CloudFlare Worker — anonymous path)
+#### `packages/worker` (CloudFlare Worker — anonymous path)
 - The Worker maps `category → issue#` by convention (`<CATEGORY>_ISSUE`). It files a comment
   through the GitHub API (`POST /repos/:o/:r/issues/:n/comments`) with `GITHUB_TOKEN`.
   `GITHUB_TOKEN` is a fine-grained bot PAT with issues:write, held as a Worker secret. The Worker
@@ -363,7 +404,7 @@ every filename.
   when it is absent. Every one of these refusals happens before any GitHub call. Nothing an
   anonymous caller reaches can spend the bot PAT on a malformed or empty request.
 
-#### Rate limiting (the anonymous path's gate)
+##### Rate limiting (the anonymous path's gate)
 
 - **Keyed on the client IP** (`CF-Connecting-IP`). The request carries no per-install identity, so
   the address is the only handle available.
@@ -390,7 +431,9 @@ every filename.
   on one repo) and rotatable. The two standing issues can be locked. Either backstop ends the
   abuse without shipping anything new to any client.
 
-## The end-of-work review (plugin layer — `figma-feedback` skill, P1)
+### The end-of-work review (plugin layer — `figma-feedback` skill, principle 14)
+
+Serves intents 2, 3, 5, 11 and 13.
 
 When to raise the review and how to frame it is opinion. The `figma-feedback` skill owns that
 opinion ([[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]] §6.3). This section
@@ -438,7 +481,9 @@ The agent never asks the user to triage issues one by one. The choice is on the 
   `discard_feedback`, which removes the files outright. Either way the user chooses once for the
   whole batch. There is no per-item selection.
 
-## Error handling
+### Error handling
+
+Serves intents 7 and 10.
 
 | Failure | Behaviour |
 |---|---|
@@ -457,22 +502,24 @@ it in the server env and the OS keychain. No shared credential exists on the cli
 The build ships none. Config holds none. Nothing sends one to the agent. Nothing puts one on the
 wire.
 
-## Principle alignment
+### Principle alignment
 
-- **T6 / T7, non-facade meta-tools (documented exception).** `record_feedback`,
+Serves intents 1, 7 and 12.
+
+- **Principles 9 and 10, non-facade meta-tools (documented exception).** `record_feedback`,
   `list_feedback`, `send_feedback`, `discard_feedback`, `github_auth_start`, and
   `github_auth_poll` are meta-tools about the bridge experience, not Figma capabilities. They
   are admitted knowingly. The agent has no other channel to capture and file friction. They are
   quarantined in the `feedback` group.
   [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]'s count formula records them as
   non-facade, siblings of `report_status`. Precedent: `get_document_info` / `close_plugin`.
-- **P1, no opinion in the tools.** The `figma-feedback` skill holds when to record. It also
+- **Principle 14, no opinion in the tools.** The `figma-feedback` skill holds when to record. It also
   holds when and how to raise the review. Every feedback tool description states only what the
   tool does.
-- B1, uniform contract, and the relay stays dumb. Every feedback tool uses the standard MCP
+- Principle 1, uniform contract, and the relay stays dumb. Every feedback tool uses the standard MCP
   result/error contract. Feedback carries no relay frames at all. It never touches the bridge, so
   the bridge gains no feedback semantics.
-- **T10, bounded by default.** `list_feedback` returns a bounded page of pending items, never an
+- **Principle 13, bounded by default.** `list_feedback` returns a bounded page of pending items, never an
   unbounded flush of a large backlog.
 - **No shared secret on the client.** This is a design property, and principles.md is silent on
   credentials. No shared secret exists anywhere on the client side. It is not in the build, not in
@@ -483,7 +530,9 @@ wire.
   device-flow-authorized, with no client secret shipped and nothing pasted. It is minimally
   scoped. It is OS-keychain-stored, on the user's own machine.
 
-## Extending categories
+### Extending categories
+
+Serves intent 6.
 
 To add a category, for example `questions`, touch three things. First, the `FeedbackCategory`
 enum in `packages/shared`. Second, a new subdirectory under `feedbacks/`, which the store creates
@@ -491,7 +540,9 @@ on first write. Third, a new standing issue and its `category → issue#` mappin
 a `QUESTIONS_ISSUE` var in the Worker (anonymous path) and the client-side issue map (logged-in
 path). There are no new tools and no relay changes.
 
-## Testing
+### Testing
+
+Serves intents 3, 9, 10 and 11.
 
 - **server unit.** `feedback-store`: frontmatter round-trip, status update, and `discard` (the
   removal). `credential-store`: round-trip against a `Bun.secrets` mock and against the
@@ -517,7 +568,9 @@ path). There are no new tools and no relay changes.
   Report files every pending item. Defer leaves the backlog intact. Discard clears it unsent. The
   free-text "something else" ships a composed report, not the raw text.
 
-## Out of scope (YAGNI)
+### Out of scope (YAGNI)
+
+Serves intents 2 and 4.
 
 - **Switching a remembered identity mid-flow / an explicit logout tool.** Re-auth happens
   automatically on a `401`. A deliberate identity switch is deferred.
@@ -527,3 +580,15 @@ path). There are no new tools and no relay changes.
 - **Auto-send.** The gate is the point.
 - **Reading GitHub comments back into the tool.** Triage is a separate read of the two issues.
 - **Per-item arbitrary issue targeting.** The routing model is category → standing issue.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `(cd packages/server && bun test test/feedback-store.test.ts test/tools/feedback.test.ts)` (intents 1 and 3).
+- [ ] `(cd packages/server && bun test test/tools/feedback-send.test.ts)` (intents 3, 5, 6, 10 and 11).
+- [ ] `(cd packages/server && bun test test/credential-store.test.ts)` (intents 5 and 7).
+- [ ] `(cd packages/server && bun test test/github-client.test.ts test/tools/github-auth.test.ts)` (intents 4, 8 and 10).
+- [ ] `(cd packages/server && bun test test/worker-client.test.ts)` (intents 4 and 10).
+- [ ] `(cd packages/worker && bun test)` (intents 7 and 9).
+- [ ] `(cd packages/shared && bun test test/feedback.test.ts)` (intent 6).

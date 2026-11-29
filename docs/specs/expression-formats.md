@@ -13,11 +13,66 @@ related:
 
 # Expression Formats
 
-> This spec obeys [[figma-bridge/docs/principles|the principles]]. T8 is one expression grammar and one source of truth. T1 is a symmetric facade. T4 is token efficiency.
+## Requirements
 
-## Why this format exists
+### Purpose
+This spec obeys [[figma-bridge/docs/principles|the principles]]: principle 11 (one expression grammar and one
+source of truth), principle 4 (a symmetric facade) and principle 7 (token efficiency). It defines the value grammar
+that the inspect view renders and that the write face accepts: structs as YAML, and atoms as compact
+strings.
 
-This is the **inspect / view** representation (principle T3). Its job is to let an
+### Intent
+1. A read must render each value compactly enough that an agent can read a whole design tree within
+   its context budget.
+2. Each value must take one of two forms: a struct that renders as YAML, or an atom that renders as
+   one compact string in one shared shape. An agent then learns the pattern once and reads each
+   value type.
+3. Each value that a read renders must be writable verbatim, and a write-back of an unchanged read
+   must change nothing.
+4. The grammar must keep one vocabulary on both faces. A read renders only the spellings that a
+   write accepts, and a wrapper names its design-system source by name, never by its runtime id.
+5. An atom that does not parse must fail with `INVALID_PARAM` before the write reaches the Figma
+   plugin, with a message that teaches the canonical form. The server must never guess at such an
+   atom.
+6. A write must never be silent about a part that it could not apply. When Figma refuses a value
+   that parses, or when a wrapper or a binding cannot apply, the write must land the rest and report
+   one `warnings[]` entry for each part that did not land.
+7. A create that names no `fills` or `strokes` must keep the Figma default for that node type. An
+   empty array must clear the default and stay distinct from an absent key.
+8. Each create call must report, in one aggregated `warnings[]` line, how many nodes kept a Figma
+   default, on which type and field, and the empty array that clears the default.
+9. A wrapper that carries a value must bind on write: the literal applies first, then the binding.
+   The inline path to a design-system token then costs no extra call.
+10. A styleable array field must have one owner: a style reference or a list of literals, never
+    both. The server must refuse each input that names more than one owner, or a reference that
+    cannot resolve, so that no write drops half of a request.
+11. When a write carries a list beside a style reference and the list differs from the content of
+    the style, the write must report one warning and never refuse. A verbatim write-back must stay
+    silent.
+12. A read must render the wrappers on each node that it returns complete, the descendants within
+    `depth` included, so that no descendant looks writable with a flattened binding.
+13. An absent field in a read must mean the default value of that field, never that the read did not
+    project the field.
+14. A read must never present a value that the engine does not maintain as a live value.
+15. A read must report each piece of state that it could not represent and each node that it could
+    not reach, instead of a result that looks complete.
+16. A read must state the cell anchor of each grid child, so that a read-modify-write never
+    re-places the grid.
+17. A read of a vector must carry the corner radius, the stroke cap and the stroke join of each
+    point that differs from the node default, so that the agent never receives a shape that the file
+    does not have.
+18. The write face must convert each SVG path command that Figma refuses into commands that Figma
+    accepts. Path data with no such command must reach Figma byte for byte.
+19. A created node must land where its spec puts it: path data at its own coordinates in the parent,
+    and an absolute child at its stated position in the final box of its parent.
+
+## Design
+
+### Why this format exists
+
+Serves intents 1 and 3.
+
+This is the **inspect / view** representation (principle 6). Its job is to let an
 agent read a whole design tree within its context budget. A verbose tree would
 overflow context and force the agent to save-to-file and read in chunks. So every
 value is encoded as compactly as it can be, and the encoding stays learnable.
@@ -27,9 +82,11 @@ creates one node or subtree, not a whole document. So it is a separate, more
 explicit representation, and it may express friendlier notations (e.g.
 `rgba(...)`). The two are semantically round-trippable. The same values are
 expressible both ways. But their syntax can differ. The view is deliberately
-lossy where the edit form is faithful. See T3.
+lossy where the edit form is faithful. See principle 6.
 
-## Two categories
+### Two categories
+
+Serves intent 2.
 
 Everything an agent reads is one of two things:
 
@@ -48,7 +105,9 @@ Everything an agent reads is one of two things:
 - All atoms share one shape. So an agent learns the pattern once and can read
   any value type. The write side can express any value type too.
 
-## The atom shape
+### The atom shape
+
+Serves intents 2, 4, 5 and 6.
 
 ```
 [ style(Name) | var(Name) ]  value  [ { key=val, key=val } ]
@@ -110,15 +169,17 @@ the canonical form, not only the failure. A malformed atom has no literal half, 
 have nothing to write. The same reasoning makes an unresolvable bare `style()` reference an error
 rather than a warning. An **engine refusal** is the other case, and it degrades. A value that
 parses but that Figma refuses lands the node, drops the field, and reports one `warnings[]` entry
-naming the engine's own error (T7). `path(NONZERO,"not path data")` is such a value.
+naming the engine's own error (principle 10). `path(NONZERO,"not path data")` is such a value.
 
-## Atom reference
+### Atom reference
+
+Serves intents 2, 4, 6, 7, 8 and 10.
 
 Every variant of every family below is the same `kind(...){…}` shape, or a bare
 literal or tuple. Each family lists its own `{…}` keys. Those keys hold the long
 tail, so the core stays short.
 
-### Paints — `fills[]`, `strokes[]`
+#### Paints — `fills[]`, `strokes[]`
 
 | Variant | Form |
 |---|---|
@@ -160,7 +221,7 @@ tail, so the core stays short.
   `END`. The Figma boundary refuses a pattern paint that misses any of them, so
   a partial pattern is never valid.
 
-  > The shipped Figma runtime refuses `PATTERN` outright, and a write will fail.
+  > The Figma runtime refuses `PATTERN` outright, and a write will fail.
   > `@figma/plugin-typings` declares `PatternPaint`, unchanged across 1.123–1.132.
   > This grammar matches it field for field. But the app validates fills against a
   > discriminator that omits `PATTERN` and includes `SHADER`. The error is
@@ -168,8 +229,7 @@ tail, so the core stays short.
   > The refusal is at the type, before any field check, so a complete paint fails
   > exactly like a partial one. The form above stays specified because it is
   > Figma's published contract. It is also what the surface will render the moment
-  > the runtime accepts it. Remove this note once a pattern fill applies.
-  > Nothing else here changes.
+  > the runtime accepts it.
 - **Image source (write asymmetry):** the view always renders `image(HASH)`. The
   write parser also accepts `image(url)`. The server creates the hash with
   `createImageAsync`, deduped by URL. The `create_image(url|bytes)` tool is the
@@ -189,13 +249,11 @@ spec leaves unsaid:
 | `TEXT` | `fills: [#000000]` |
 | `VECTOR` · `LINE` | `strokes: [#000000]` |
 
-And the create SAYS which nodes it applied to (B86). Four builds shipped an unstated default
-they had to repair. One had 16 white wrapper frames over a dark screen. Another had a black 1px rim
-on a gradient logo mark. So the table above is not enough on its own. An agent reads it before the
-build, and the build meets the default. `create_node` and `create_tree` therefore carry one
+And the create SAYS which nodes it applied to (B86). The table above is not enough on its own. An
+agent reads it before the build, and the build meets the default during the build. `create_node` and `create_tree` therefore carry one
 aggregated `warnings[]` line per call. The line names how many nodes kept a default, and on which
 type and field. It also names the empty array that clears the default. The bridge neutralises
-nothing. The ruling is unchanged. One line per call, not per node. Sixteen unstated frames are one
+nothing. One line per call, not per node. Sixteen unstated frames are one
 sentence with a count.
 
 Pass an empty array to mean none. `fills: []` and `strokes: []` clear the default, and they are
@@ -208,7 +266,7 @@ scalar reference `fills: style(Glass/Fill)`. A read renders that reference with 
 resolves to: `fills: style(Glass/Fill)[#141B2E99]`. Full contract: **A styled field is a
 reference, not a list**.
 
-### Effects — `effects[]`
+#### Effects — `effects[]`
 
 | Variant | Form |
 |---|---|
@@ -223,7 +281,7 @@ An effect style owns the whole field. A styled node reads
 `effects: style(AB/Blur)[bg-blur(24)]`. The field is never a style beside literal siblings. The
 grammar refuses that shape rather than writes it (**A styled field is a reference, not a list**).
 
-### Typography — `font`
+#### Typography — `font`
 
 ```
 font(Inter, SemiBold, 18)
@@ -237,7 +295,7 @@ style(Heading/H1)font(Inter, Bold, 32)
   letter spacing, in px. This is the one font grammar. The former separate
   style-creation variant is just `font(...)` with `lh` and `ls` supplied.
 
-### Stroke geometry — `stroke`
+#### Stroke geometry — `stroke`
 
 `strokes[]` holds the stroke's paints, the paint atoms above. The stroke's
 geometry is one atom. That atom consolidates the weight, align and dash fields,
@@ -263,9 +321,9 @@ One vocabulary, and it is the Figma Plugin API's. Figma names two cap values dif
 REST export. That export names them `LINE_ARROW` and `TRIANGLE_ARROW`. The Figma Plugin API calls
 the same two caps `ARROW_LINES` and `ARROW_EQUILATERAL`. A read normalizes to the Figma Plugin API
 spelling, because that is the only spelling a write accepts. REST's own spelling would return a
-value this same grammar refuses. An arrow is the commonest cap there is (T2, T8).
+value this same grammar refuses. An arrow is the commonest cap there is (principles 5 and 11).
 
-### Geometry literals & tuples
+#### Geometry literals & tuples
 
 | Field | Form |
 |---|---|
@@ -275,12 +333,14 @@ value this same grammar refuses. An arrow is the commonest cap there is (T2, T8)
 
 The wrapper works the same way here: `var(radius/medium)8`.
 
-### Scalars & enums
+#### Scalars & enums
 
 Bare literals: `opacity` `0.5` · `rotation` `45` · `blendMode` `MULTIPLY` ·
 `visible` `true` · `clipsContent` `false`. Wrappable: `var(token/x)0.5`.
 
-## Structs (YAML)
+### Structs (YAML)
+
+Serves intents 3, 4, 5, 13, 14, 15, 16 and 19.
 
 Composite types render as YAML maps. Their leaves are atoms. The fields a struct
 exposes:
@@ -292,15 +352,15 @@ exposes:
   `rowSizes`/`colSizes` size the tracks individually (I56). Each holds one **track atom** per row or column, in the CSS-grid vocabulary the concept already has. `1fr` is a fraction of the free space, and bare `fr` means one. `240px` is a fixed track, and bare `240` is the same. `hug` sizes a track to its content.
   Without them a 240px sidebar track and a fractional content track are the same `cols: 2`. The read could not then tell two different grids apart.
   They describe tracks that already exist. A write that names more than the grid has applies the ones that fit, and warns. Raise `rows`/`cols` to the count you mean.
-  A read renders a track in exactly the spelling a write takes back (T2). A `FLEX` track with no stated fraction renders `1fr` rather than a second spelling of one thing.
-  T7: a runtime without the track API receives one capability warning and no assignment.
+  A read renders a track in exactly the spelling a write takes back (principle 5). A `FLEX` track with no stated fraction renders `1fr` rather than a second spelling of one thing.
+  Principle 10: a runtime without the track API receives one capability warning and no assignment.
   `gap` (with `rowGap`/`colGap`) and each `pad` entry are number atoms. A bound one carries its `var()` wrapper (`gap: var(space/8)8`). That matches the uniform `radius` precedent (*Scope*, below).
   A layouted node always renders `gap`, both grid gaps included, and `0` included. The runtime omits `itemSpacing` at 0 and the reader compensates, so a zeroed gap can never read as unset.
   One pair is refused at every write door. `align: ["SPACE_BETWEEN", …]` with a variable-bound `gap` is self-contradictory. Space-between means Figma owns the spacing. The error names the recovery (`bind_variable {clear:true}`, then write). A literal gap beside SPACE_BETWEEN is fine (`tool-surface.md`, *Ordering constraints*).
 - **cell**: `{row, col, rowSpan, colSpan, align: [horizontal, vertical]}` (I56). It states which cell of its parent's GRID a node occupies, and how far it reaches. `layout` is what a node does to its children. `cell` is what its parent's grid does to it.
   `row`/`col` are 0-based cell anchors. `rowSpan`/`colSpan` are positive integers. `align` is `MIN`/`CENTER`/`MAX`/`AUTO` per axis, in the same `[horizontal, vertical]` order `layout.align` uses.
   Together they are the classic shell. `{row:0, col:0, colSpan:3}` is a header across every column. `{row:1, col:0, rowSpan:2}` is a sidebar down the rest.
-  `cell` is only meaningful on a direct child of a `layout:{mode:'GRID'}` frame. The Figma plugin ignores the write anywhere else, and the warning names the parent's actual mode (T7).
+  `cell` is only meaningful on a direct child of a `layout:{mode:'GRID'}` frame. The Figma plugin ignores the write anywhere else, and the warning names the parent's actual mode (principle 10).
   A read states `row`/`col` on every grid child. A grid child's cell is the only thing that says where it is, since its `position` is a pixel x/y the grid computed. So a read that omitted the anchor would let a read-modify-write silently re-auto-place the whole grid (B63's failure, on the field grid exists for).
   A read states spans only past `1`, and `align` only past `AUTO`, because those are the runtime's own defaults.
   A refused cell degrades, it does not throw. Figma's setters refuse an occupied cell, an overlapping span and a span past the last track. The Figma plugin reports each refusal in Figma's own words, and the rest of the write lands. One overlapping span may not cost a whole `create_tree`.
@@ -310,15 +370,15 @@ exposes:
 - **exportSettings**: an array of persistent export presets. Each preset is `{format: PNG|JPG|SVG|PDF, suffix?, constraint?: [SCALE|WIDTH|HEIGHT, value]}`. It round-trips via `get_node`/`update_node`, the persistent-presets path. The `export` tool itself is one-off render/asset output.
 - **visible**: a read renders it ONLY when it is `false` (B26, I85). Its ABSENCE means the node is visible, never that the read declined to project it. The same rule holds on each paint and each effect. Effective visibility is the CALLER's walk. A hidden parent does not stamp its children. So a check that has to know whether a node renders must climb the ancestors itself.
 - **position**: `[x, y]`. It is parent-relative in a `get_node`/`get_nodes` tree, and ABSOLUTE on a `search` row (I85). A search row is a read ENTERED at that node, so it has no parent box to be relative to. The row says which frame it means with `positionFrame: 'absolute'`. A tree's descendants are relative to their own parent. Mixing the two is what makes an overflow or containment check read backwards.
-  A read omits `position` on an invisible child of an auto-layout parent when the read includes the parent. Figma does not lay out hidden children, so the stored value is stale. T7: a value the engine is not maintaining is not presented as live. A read entered AT such a node (drill-by-id) cannot see its parent, and returns the stored value. A hidden `ABSOLUTE` child keeps its position. So does a hidden child of a plain (non-auto-layout) frame. Those coordinates are real.
+  A read omits `position` on an invisible child of an auto-layout parent when the read includes the parent. Figma does not lay out hidden children, so the stored value is stale. Principle 10: a value the engine is not maintaining is not presented as live. A read entered AT such a node (drill-by-id) cannot see its parent, and returns the stored value. A hidden `ABSOLUTE` child keeps its position. So does a hidden child of a plain (non-auto-layout) frame. Those coordinates are real.
 - **layoutPositioning**: `AUTO` | `ABSOLUTE`, a child's flow vs absolute participation. Paired with the parent's `layout.mode` it is what distinguishes a true absolute child from a flow child. The §7 absolute-positioning audit reads this. `position` alone can't, since flow children still carry x/y.
   `create_tree` applies an ABSOLUTE child's `position` against the parent's FINAL box (B87). `create_tree` defers a parent's FILL/HUG resize until its children are in place (B60). So the position first lands against a provisional box. The resize then re-anchors the child through its own `constraints`. That is correct arithmetic on a box the caller never saw.
-  Live: a bar asked for at `[0,10]` inside a frame that hugged 100 → 40 read back at `[0,-20]`. That is above the row and outside its parent, with `warnings: []`. `create_tree` therefore re-applies the stated position after the resize, and only to a child that actually drifted. The remedy shape is the same as the post-append x/y re-apply and the `vectorPaths` rebase (B79). Re-state the value after the thing that moved it.
+  With no re-apply, a bar stated at `[0,10]` inside a frame that hugs from 100 to 40 reads back at `[0,-20]`. That is above the row and outside its parent, with `warnings: []`. `create_tree` therefore re-applies the stated position after the resize, and only to a child that actually drifted. The remedy shape is the same as the post-append x/y re-apply and the `vectorPaths` rebase (B79). Re-state the value after the thing that moved it.
 - **componentProperties / variantProperties** (on INSTANCE / variant nodes): the instance's current property values and variant selection. The `componentPropertyDefinitions` are the schema. The component or set holds them, and `get_components` reads them. Read-only: see *Read-only node fields* below.
-- **warnings**: the read's honesty channel. It holds one entry per piece of the node's state this read could not represent. Each entry names the field and the reason. An example is a `VIDEO` fill the grammar does not render yet. A read omits the field entirely when nothing was lost, so its presence is the signal. Read-only: see below.
+- **warnings**: the read's honesty channel. It holds one entry per piece of the node's state this read could not represent. Each entry names the field and the reason. An example is a paint type that the grammar does not render. A read omits the field entirely when nothing was lost, so its presence is the signal. Read-only: see below.
 - **readError**: the one entry `warnings` cannot carry. It is not a piece of state the read could not represent, but a node the read could not reach. It names the failure on that node alone. The failure is the message the node itself raised. So a read that crosses an unresolvable node returns it labelled, instead of returning nothing at all. The read returns every sibling and ancestor whole. A read omits the field when the node read cleanly, so its presence is the signal. Read-only: see below.
 - **readErrors**: the same failure when it has no node to land on. It is a list of `"<id the read saw>: <message>"` entries, reported on the root of the returned tree. A stale handle is named by one id while the read walks, and by another in what the read returns. So the failure cannot always be pinned to a node in the tree the caller receives. The read still reports it, at the root, rather than dropping it. A read omits the field when every failure found its own node. Read-only: see below.
-- **Read-only node fields (T2 asymmetries).** A read renders six fields of the node struct, and a write ignores them, deliberately:
+- **Read-only node fields (principle 5 asymmetries).** A read renders six fields of the node struct, and a write ignores them, deliberately:
   - **`componentProperties`**: a projection of the instance's current property values. `set_instance` sets them, and it validates each value against the component's `componentPropertyDefinitions`. A blind spec write-back would have no schema to check against.
   - **`variantProperties`**: likewise a projection of which variant is selected. `set_instance` chooses the variant, or `swap_component` chooses it for a different main.
   - **`id`**: Figma assigns the id when it creates the node. A create cannot choose it, and an update addresses the node by it.
@@ -332,11 +392,13 @@ exposes:
   bug, not a new entry here.
 - **overrides**: the structured override delta on an instance. It states which fields differ from the main component, and which nested instances differ. So the agent can read and report surviving overrides. `get_node` reads the field. It carries field names, not their values. Figma's override record is `{id, overriddenFields}`. So `overrides` says that a field is overridden, never what it was overridden to. Read the value from the node struct itself. The field is report-only, not a write format. `set_instance` accepts per-node `overrides` but degrades them with a warning (`tool-surface.md`), so no read of this field can be fed back to re-apply an override.
 - **component** (on INSTANCE): the main-component reference for `create_node(INSTANCE)`. It is `{ key }` for a published/library component or component set. `create_node` calls `importComponentByKeyAsync`, and `importComponentSetByKeyAsync` when that one fails. A set resolves to its `defaultVariant`, which matches the local-`id` path, because you instance a variant and never the set itself. It is `{ id }` for a local component node. The reference also takes optional `properties`, the component-property values, by exact key.
-  Write side: both paths. Read side: `get_node` reads back `{ id }` for a local instance, so it round-trips (T2). Round-tripping a published/library instance (reading its `key` back) is a documented deferred gap (`docs/deferred-capabilities.md`). It needs `getMainComponentAsync` on the read path (perf-sensitive). Instance property values read back via `componentProperties`, not here. This field resolves the `tool-surface.md` "create_node(INSTANCE) by key/id" capability to a concrete field.
+  Write side: both paths. Read side: `get_node` reads back `{ id }` for a local instance, so it round-trips (principle 5). Instance property values read back via `componentProperties`, not here. This field resolves the `tool-surface.md` "create_node(INSTANCE) by key/id" capability to a concrete field.
 - **context**: a round-tripping markdown metadata field, with frontmatter scalars + fixed `##` body sections. The field is stored in shared `pluginData` under `CONTEXT_NS = "figmabridge"` / `CONTEXT_KEY = "context"`. It is a plain string, not an atom, and it renders as a YAML block scalar. It is size-capped at 2 KB (`CONTEXT_MAX_BYTES` = 2048).
-  View/edit split: the fidelity readers (`get_node`/`get_nodes`) return the full `context`, and it round-trips via `create_node`/`update_node`. The view/list readers (`inspect`/`search`/`get_components`) render a read-only `contextSummary`, the capped frontmatter slice. An over-cap value written via the raw `set_plugin_data` escape hatch is a declared read-only, non-round-trippable state (T2). Full field spec: `docs/specs/self-describing-nodes.md`.
+  View/edit split: the fidelity readers (`get_node`/`get_nodes`) return the full `context`, and it round-trips via `create_node`/`update_node`. The view/list readers (`inspect`/`search`/`get_components`) render a read-only `contextSummary`, the capped frontmatter slice. An over-cap value written via the raw `set_plugin_data` escape hatch is a declared read-only, non-round-trippable state (principle 5). Full field spec: `docs/specs/self-describing-nodes.md`.
 
-## The `{…}` attribute catalogue (completeness)
+### The `{…}` attribute catalogue (completeness)
+
+Serves intent 2.
 
 The single `{…}` channel is how the grammar covers the Figma value space without
 inventing a syntax per type. The keys above close the gaps the old grammar
@@ -348,7 +410,9 @@ gradient `tf`, and `video()`/`pattern()` paints. Two struct-level additions:
 - **vector paths**: `vectorPaths: ["path(NONZERO,\"M0 0 L100 0 L100 100 Z\")", "path(EVENODD,\"M...\")"]`. VECTOR nodes only. Read back from `node.vectorPaths`.
 - **text per-range runs**: `runs: [{ at:[0,4], font: font(Inter,Bold,16), color: #FF0000 }]`. Each run is the same atoms scoped by `at:[start,end]`. Base `text.*` is the default, and runs override it.
 
-## columns(count, sectionSize, gutterSize) / rows(...) / grid(sectionSize)
+### columns(count, sectionSize, gutterSize) / rows(...) / grid(sectionSize)
+
+Serves intents 2 and 10.
 
 Layout-grid atoms for a FRAME's `grids[]` field. Figma's own property is `layoutGrids`.
 
@@ -382,7 +446,9 @@ grid(8)
 
 Read back on the `grids` field of a FRAME node. Write: supply in `create_node`/`update_node` spec as `grids: [columns(...), ...]`. When a grid style owns the field, supply the scalar reference `grids: style(Layout/12col)` instead (**A styled field is a reference, not a list**).
 
-## path(windingRule, "data")
+### path(windingRule, "data")
+
+Serves intents 13, 15, 17, 18 and 19.
 
 SVG-path atom for VECTOR nodes. `windingRule` is one of `NONZERO | EVENODD | NONE`. `data` is the SVG path data string. Spaces separate the coordinates. The write parser normalizes a comma to a space.
 
@@ -411,16 +477,9 @@ both ways round:
 
 - **0-based data** (`M 0 0 L 24 24 Z`) offsets by zero, so `position` means exactly what it says.
   This is the common case and it is unaffected.
-- **Data in its parent's coordinates** with `position: [0, 0]` lands where the numbers say. It used
-  to land at the parent's origin, and it dragged every coordinate by the path minimum, silently,
-  with `warnings: []`. That put a chart's fill baseline 16px off its zero gridline. It also moved
-  every 24-box icon glyph 4px into its corner.
+- **Data in its parent's coordinates** with `position: [0, 0]` lands where the numbers say.
 - **A non-zero `position` with non-zero data** shifts the whole shape by that amount. State one or
   the other. A write that states both adds them.
-
-The frame was never stated before. Under both readable contracts the intent was the same ink
-placement. That is why the misplacement was invisible on the write face, and why only an exported
-PNG showed it.
 
 Per-point detail rides in the `{…}` channel, sparsely. Figma holds a vector two ways. The first
 is `vectorPaths`, which is `{windingRule, data}`, and this atom's head mirrors it. The second is
@@ -453,21 +512,17 @@ grammar.
 The index is zero-based into the path's points, in the order the `data` string visits them. It uses
 the same basis as `text.runs`' `at:[start,end]`. A path with several subpaths (more than one `M`)
 keeps one flat sequence. Figma renders all subpaths in a single `data` string, so point 4 of a
-two-subpath shape is simply its fifth point overall. Verified live against a hand-drawn node
-(4 points, 1:1 with the vertex order) and a two-subpath vector (6 points, one entry, 6 vertices).
+two-subpath shape is simply its fifth point overall.
 The list is sparse because it scales. A 500-point illustration with three rounded corners renders
-three entries, not five hundred (T4, T10). The keys stay inside the atom rather than in a sibling
+three entries, not five hundred (principles 7 and 13). The keys stay inside the atom rather than in a sibling
 field. That is what stops the indices drifting away from the points they describe when a path is
 rewritten.
 
 A read renders these keys only when a point carries something non-default. So a vector authored
 through this grammar has no such keys, and an ordinary read is unchanged.
 
-The absence promise is per-key, not blanket. A key that is implemented and absent means every
-point is default for that property. That is what makes reading it worth anything. A key that is
-not yet implemented says nothing either way. This section must list such a key as not yet
-implemented, rather than leave it to look like a clean read. A shipped key means the read can be
-trusted about it. Until then the honest statement is that we do not know.
+The absence promise is per key, not blanket. An absent key means that every point is default for
+that property. That is what makes reading it worth anything.
 
 One exception, and it is never silent. The index counts points within one path. Figma
 numbers a node's vertices across the whole node. The two coincide while `vectorPaths` holds a single
@@ -477,8 +532,7 @@ declined the same way on write. Neither face attaches a radius to whichever corn
 happens to reach. The promise above therefore holds wherever the keys can be trusted. Where the
 promise cannot hold, the read says so instead of looking clean.
 
-All three keys are implemented, so an absent key carries its full meaning: every point is
-default for that property. Nothing in this channel is a silent unknown.
+Nothing in this channel is a silent unknown.
 
 When the points disagree, the node-level twin goes quiet. Figma reports a node's own
 `strokeCap` or `strokeJoin` as mixed once its points differ. Mixed is not a value, and a read must
@@ -493,9 +547,11 @@ Example. A designer drew this shape with two of four corners rounded, to differe
 vectorPaths: [path(NONE,"M 0 253 L 430.5 0 L 777 494.5 L 218.5 797 Z"){corners=[0:12,2:4]}]
 ```
 
-A read ignores unknown `{…}` keys, and renders them only when they are non-default (T4).
+A read ignores unknown `{…}` keys, and renders them only when they are non-default (principle 7).
 
-## Worked example (inspect view of one node)
+### Worked example (inspect view of one node)
+
+Serves intents 1 and 2.
 
 ```yaml
 type: FRAME
@@ -523,7 +579,9 @@ everywhere. `fills` and `effects` here are the two shapes a styleable field
 takes. One shape is a literal array. The other is the style that owns the field,
 with the list it resolves to.
 
-## Reading large / deep trees
+### Reading large / deep trees
+
+Serves intent 1, and serves tool-surface.md intent 4.
 
 The trio **depth + budget + a truncation receipt** shapes a tree read (the
 tool-surface reading model, decision D1):
@@ -537,7 +595,9 @@ Cursor pagination is for flat list reads only (`search`, `get_styles`,
 uses depth/budget/receipt, not a cursor. There is one rule per output shape. See
 the tool-surface design.
 
-## var() / style() rules
+### var() / style() rules
+
+Serves intents 4, 6, 9 and 12.
 
 - Both wrappers wrap any atom, and the resolved literal always follows. A wrapper
   on an atom with no value is an error on both faces. `fills: [var(surface/2)]` is
@@ -558,7 +618,7 @@ the tool-surface design.
   about which token the agent reads. The agent needs a second call to learn which
   token an id names.
 - An entry-level wrapper with a value BINDS on write, and the wrappers round-trip
-  (principle T2). Entry-level is `var()` on every field it binds, and `style()` on
+  (principle 5). Entry-level is `var()` on every field it binds, and `style()` on
   the scalar slots `text.font` / `text.color`. A read renders
   `var(surface/2)#141B2E`. When an agent writes that same atom back, the write
   applies the literal and then re-establishes the binding. `var(name)` resolves a
@@ -581,7 +641,7 @@ the tool-surface design.
   the explicit route. They bind a field a write is not otherwise touching, and
   they do the things only they do (`bind_variable`'s collection-mode pin).
 
-  It also makes the design-system path the cheap one, and that is what T9 needs
+  It also makes the design-system path the cheap one, and that is what principle 12 needs
   from the grammar. A binding that costs a second call per node per field loses
   to a literal. That literal is inline, and it looks identical on the canvas. So
   the agent writes the right value and skips the token. The document holds no
@@ -598,7 +658,7 @@ the tool-surface design.
   one the read reported. That is the standing cost of a name-only grammar, and the
   reason a design system wants distinct token names.
 
-  An unresolvable name degrades, never aborts (T7). A `var(name)` with no matching
+  An unresolvable name degrades, never aborts (principle 10). A `var(name)` with no matching
   variable applies the literal and reports one `warnings[]` entry naming the
   wrapper. A `style(Name)` with no matching style of that category does the same.
   The entry reads `var(surface/2): no variable with that name — literal applied unbound`.
@@ -632,7 +692,7 @@ the tool-surface design.
   stays bare beside a bound neighbour. Figma carries the binding on the ColorStop
   (`gradientStops[i].boundVariables.color`). Where a runtime does not carry it,
   the literal colour lands, and one `warnings[]` entry names the stop it could not
-  bind (T7).
+  bind (principle 10).
 
   Everywhere else a wrapper still resolves to its literal and reports one
   `warnings[]` entry. So a write is never silent about the half it could not do.
@@ -651,11 +711,11 @@ the tool-surface design.
   are the requested node and, within `depth`, its descendants. Anything else would
   contradict the edit reader's own promise of *"the node's complete faithful spec at the requested depth"* (tool-surface → *Read model*).
   A descendant whose `style(Brand/Primary)` had been flattened to `#0A84FF` looks
-  writable and is not. That is precisely the failure T2 exists to prevent.
+  writable and is not. That is precisely the failure principle 5 exists to prevent.
 
   The bound is per distinct token, not per bound field. A 12-card design-system
   subtree holds 97 nodes and 280 bound fields. Its bindings resolve from 8
-  distinct ids, because a design system is a few tokens reused everywhere. T9
+  distinct ids, because a design system is a few tokens reused everywhere. Principle 12
   makes that the house style, so the denser the document the better the ratio.
   Resolving each distinct id once costs 1 ms. Even resolving per field costs
   26 ms.
@@ -670,7 +730,9 @@ the tool-surface design.
   is affordable: 48 instances resolve in 2-5 ms (~0.06 ms each), the same order as
   the bindings above. One rule covers both.
 
-## A styled field is a reference, not a list
+### A styled field is a reference, not a list
+
+Serves intents 3, 10 and 11.
 
 Figma holds one style link per field slot, and a node has five slots: fill,
 stroke, effect, text and grid (the five `apply_style` names). Each slot has one
@@ -699,7 +761,7 @@ rides with it and the write never applies it as literals. That is what makes a
 read writable verbatim.
 
 The write names a ride-along list that differs from the style. It does not obey
-that list, and it does not drop it in silence (T7). The style governs, so the
+that list, and it does not drop it in silence (principle 10). The style governs, so the
 write lands the style's own content either way. When the list written is not what
 the style supplies, the write reports one `warnings[]` entry. The entry names the
 style, what the style actually supplies, and what did not land:
@@ -790,7 +852,7 @@ it. No entry inside the list carries a wrapper of its own. The read names the
 style once, outside, and that style is the source of all of them.
 
 Everything a read renders is writable verbatim, and writing it back changes
-nothing (T2). The name resolves to the same style, the style still owns the
+nothing (principle 5). The name resolves to the same style, the style still owns the
 field, and re-applying it re-establishes the same link. The resolved list is what
 the read showed for it, not a second instruction competing with it. A
 read-modify-write of a styled node is a no-op on both the appearance and the
@@ -811,13 +873,32 @@ What this does not change.
   between the two wrappers in one line. A `style()` names the owner of a field,
   and a `var()` names the source of an entry. That is why only one of them turns
   a field into a scalar.
-- The atom is the same string on both faces (T8). `style(AB/Blur)[bg-blur(24)]`
+- The atom is the same string on both faces (principle 11). `style(AB/Blur)[bg-blur(24)]`
   is byte-identical in the YAML view and in the JSON edit form. Only the quoting
   around it belongs to the face.
 
-## Notes
+### Notes
+
+Serves intents 3 and 4.
 
 - The `NodeSpec` in `packages/shared` is the schema source of truth for the
   round-tripping edit form. This doc governs the value grammar used inside it and
   in the inspect view.
 - Hex is always uppercase, 6 or 8 chars, no shorthand.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `(cd packages/server && bun test test/grammar/tokenize.test.ts test/grammar/round-trip.test.ts test/grammar/node-roundtrip.test.ts)` (intents 2, 3 and 5).
+- [ ] `(cd packages/server && bun test test/grammar/write-sugar.test.ts test/serialize/field-symmetry.test.ts)` (intents 3 and 4).
+- [ ] `(cd packages/server && bun test test/serialize/wrapper-names.test.ts test/serialize/wrapper-no-raw-id.test.ts)` (intents 4 and 12).
+- [ ] `(cd packages/server && bun test test/serialize/wrapper-bind-write.test.ts)` (intents 6 and 9).
+- [ ] `(cd packages/figma-plugin && bun test src/bind-wrappers.test.ts)` (intents 6 and 9).
+- [ ] `(cd packages/server && bun test test/serialize/styled-fields.test.ts test/serialize/style-refs.test.ts test/serialize/styled-round-trip.test.ts test/integration/e2e-styled-fields.test.ts)` (intents 3, 10 and 11).
+- [ ] `(cd packages/figma-plugin && bun test src/construction-defaults.test.ts)` (intents 7 and 8).
+- [ ] `(cd packages/server && bun test test/grammar/grid.test.ts test/serialize/grid-track.test.ts test/serialize/node-spec-reader.test.ts)` (intents 3, 13 and 16).
+- [ ] `(cd packages/figma-plugin && bun test src/grid-cell.test.ts)` (intents 6 and 16).
+- [ ] `(cd packages/figma-plugin && bun test src/vector-points.test.ts)` (intents 15 and 17).
+- [ ] `(cd packages/server && bun test test/grammar/path.test.ts test/grammar/svg-path.test.ts)` (intent 18).
+- [ ] `(cd packages/figma-plugin && bun test src/vector-origin.test.ts src/absolute-position.test.ts)` (intent 19).

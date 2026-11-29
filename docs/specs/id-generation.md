@@ -14,20 +14,39 @@ related:
 
 # figma-agent-bridge — Identifier Generation
 
-This spec is one standard for **random identifiers**. It covers message-correlation ids and
-the per-session channel token. It applies to every runtime the codebase spans. The standard
-is one shared helper, a named library algorithm, and short output. The helper depends on no
-API that is absent in the Figma plugin's UI iframe.
+## Requirements
 
-## Two families — do not cross them
+### Purpose
+This spec is one standard for **random identifiers**: the message-correlation ids and the
+per-session channel token, in every runtime that the codebase spans.
+
+### Intent
+1. Every random identifier must come from one shared helper, `genId` or `genToken`. Application
+   code never creates one with an inline `crypto.randomUUID()` call, a `Math.random()` string or
+   an ad-hoc character loop.
+2. The identifier code must run unchanged in each realm of the codebase: Node and Bun, the sandbox
+   of the Figma plugin, and its non-secure UI iframe. It must depend on no secure-context API.
+3. A random identifier and a deterministic fingerprint must never cross: never use `genId` for a
+   fingerprint, and never use a hash for a fresh id.
+4. The generator must be a named algorithm from a maintained, documented library, never a
+   hand-rolled `Date.now()` and `Math.random()` concatenation.
+5. An identifier must be short enough to read in a log and in a wire frame, not a 36-char UUID.
+6. These identifiers are not secrets. They carry no unguessability guarantee, and no code uses one
+   for auth or for signing.
+
+## Design
+
+### Two families — do not cross them
+
+Serves intent 3.
 
 The codebase creates identifiers for two different purposes. The two purposes have opposite
 requirements, so they use different tools.
 
 | Family | Requirement | Tool | This spec |
 |---|---|---|---|
-| **Random identifier** — correlate a reply, name a session | every call **differs**; collision-resistant | `genId` / `genToken` (`nanoid/non-secure`) | ✅ governs |
-| **Deterministic fingerprint** — detect change, version a set | same input **collides on purpose** | `sha1` (`node:crypto`) | ❌ out of scope |
+| **Random identifier** — correlate a reply, name a session | every call **differs**, collision-resistant | `genId` / `genToken` (`nanoid/non-secure`) | Governs |
+| **Deterministic fingerprint** — detect change, version a set | same input **collides on purpose** | `sha1` (`node:crypto`) | Out of scope |
 
 The deterministic family is content-hashing: identical input must return identical output.
 That family holds component-index `computeSignature` and `membershipFingerprint`. It also
@@ -35,7 +54,9 @@ holds the pagination cursor's `versionOf`. The family runs Node-side only. It is
 named algorithm, and this spec does not reach it. Never use `genId` for a fingerprint. Never
 use a hash for a fresh id.
 
-## Constraints
+### Constraints
+
+Serves intents 2, 4, 5 and 6.
 
 - Runs everywhere. The same identifier code runs in three realms. The first realm is Node
   and Bun, which covers the server and the relay. The second is the Figma plugin's **sandbox**
@@ -51,7 +72,9 @@ use a hash for a fresh id.
 - **Named algorithm, from a library.** The source is a maintained, documented generator. It is
   not a hand-rolled `Date.now()` and `Math.random()` concatenation.
 
-## The standard
+### The standard
+
+Serves intents 1, 2, 4 and 5.
 
 **Library:** [`nanoid`](https://github.com/ai/nanoid), via its **`nanoid/non-secure`** entry
 point. The entry point uses the same nanoid algorithm. Its RNG is `Math.random()`, so it
@@ -86,25 +109,28 @@ export const genToken = (size = 8): string =>
   correlation.
 - **`genToken(size = 8)`** → a fixed-length opaque token. The default is 8 chars.
 
-## Where it applies
+### Where it applies
 
-- `genId` and `genToken` create every random identifier. No inline
-  `crypto.randomUUID()` call remains in application code. No `Math.random()` id string
-  remains. No ad-hoc char loop remains. This is the enforceable rule: a fresh identifier is a
-  helper call.
+Serves intent 1.
+
+- `genId` and `genToken` create every random identifier. Application code holds no inline
+  `crypto.randomUUID()` call, no `Math.random()` id string and no ad-hoc char loop. This is the
+  enforceable rule: a fresh identifier is a helper call.
 - **Correlation ids (`genId`).** The relay creates its system-message reply ids and its
   per-connection client id. The server creates its command-send and notify ids. The request's
   `meta.requestId` is `genId('cmd')`, per
   [[figma-bridge/docs/specs/request-envelope|request-envelope.md]]. The Figma plugin UI
-  creates its relay request id and its index-stale push id. *(`genId` does not create the
+  creates its relay request id and its index-stale push id. `genId` does not create the
   request `sessionId`. It is the Claude Code `session_id`, hook-injected, per
-  request-envelope.)*
+  request-envelope.
 - **Channel token (`genToken(8)`).** The token is the per-session channel name for a
   **never-saved** file. Such a file has no stable `figma.fileKey`. A **saved** file's channel
   is deterministic (`file-${fileKey}`, see [[figma-bridge/docs/specs/component-index]] file
   identity). That channel is not a random token. `genToken` does not apply there.
 
-## Non-goals
+### Non-goals
+
+Serves intents 3 and 6.
 
 - **Not a security token.** These ids carry no unguessability guarantee. Do not use one for
   auth or for signing. Do not use one for anything that a `Math.random()` stream would
@@ -113,7 +139,9 @@ export const genToken = (size = 8): string =>
 - **Test fixtures.** Mock node ids in the test suite are throwaway sample data, not
   application identifiers. They are outside this standard.
 
-## Collision characteristics
+### Collision characteristics
+
+Serves intents 5 and 6.
 
 Over the 36-symbol alphabet, `genId`'s 12-char body spans 36¹² ≈ 4.7 × 10¹⁸ values.
 `genToken(8)` spans 36⁸ ≈ 2.8 × 10¹² values. Both counts are far beyond the count of
@@ -122,3 +150,12 @@ per-session channels. Correlation ids are also short-lived. Each one is matched 
 on reply. The effective population is therefore tiny. Non-secure RNG does not change
 this. Collision-resistance here is a function of output space and population, not of RNG
 cryptographic strength.
+
+## Acceptance criteria
+
+Run each command from the repository root.
+
+- [ ] `grep -rnE 'crypto\.randomUUID\(|Math\.random\(|crypto\.subtle' packages --include='*.ts' --include='*.tsx' | grep -v node_modules | grep -vE '\.test\.|/test/'` prints nothing (intents 1 and 2).
+- [ ] `grep -c "from 'nanoid/non-secure'" packages/shared/src/id.ts` prints `1` (intents 2 and 4).
+- [ ] `grep -rlE "createHash\(['\"]sha1" packages --include='*.ts' | grep -v node_modules | xargs grep -l 'genId\|genToken'` prints nothing (intent 3).
+- [ ] `bun -e "import {genId,genToken} from './packages/shared/src/id.ts'; const a=genId(); console.log(a.length, genToken().length, /^[0-9a-z]+$/.test(a+genToken()), genId('cmd').startsWith('cmd-'))"` prints `12 8 true true` (intent 5).

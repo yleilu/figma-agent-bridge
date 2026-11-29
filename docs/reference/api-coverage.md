@@ -55,7 +55,7 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 | SECTION | `figma.createSection()` | 🔧 M3 | Canvas organization, unique: `sectionContentsHidden` |
 | SLICE | `figma.createSlice()` | 🔧 M3 | Export regions |
 | TEXT_PATH | `figma.createTextPath(node, seg, pos)` | ⏳ | **Deferred / not creatable** (issue #3). Real API, but `vectorNodeId`/`startSegment`/`startPosition` were never specced/wired. TEXT_PATH is removed from `CREATABLE_TYPES`, so `create_node`/`create_tree` honest-reject it. See `docs/deferred-capabilities.md` |
-| TRANSFORM_GROUP | `figma.transformGroup(nodes, parent, idx, modifiers)` | 🟡 M15 (gated) | `transform_group` tool. Ship-gated: the controller must check live that `figma.transformGroup` exists. T7-gated. |
+| TRANSFORM_GROUP | `figma.transformGroup(nodes, parent, idx, modifiers)` | 🟡 M15 (gated) | `transform_group` tool. Ship-gated: the controller must check live that `figma.transformGroup` exists. Principle-10-gated. |
 | SLOT | `component.createSlot(childName)` | 🔧 M3 | **Undocumented** — real node type found via runtime introspection. Created inside components via `create_component` |
 | SVG → FrameNode | `figma.createNodeFromSvg(svgString)` | 🔧 M3 | Icons, decorative shapes — `create_from_svg` tool |
 | Image Pipeline | `figma.createImage() / createImageAsync()` | 🔧 M3 | Not a node type — produces Image object for ImagePaint fills |
@@ -267,7 +267,7 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 | Create text style | `figma.createTextStyle()` | ⏳ | Style authoring |
 | Create effect style | `figma.createEffectStyle()` | ⏳ | Style authoring |
 | Resolve style by name → ID | lookup in local styles | 🔧 M3 | Server-side resolver needed |
-| `BaseStyle.remove()` | on any style | ✅ M4 | Via `delete_styles`; T7-gated |
+| `BaseStyle.remove()` | on any style | ✅ M4 | Via `delete_styles`; principle-10-gated |
 
 ---
 
@@ -278,8 +278,8 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 | `setBoundVariable(field, variable)` | on any node | ⏳ M4 | Variable binding |
 | `boundVariables` | readonly | ✅ M2 | Read via inspect |
 | `figma.variables.*` | Variables API | ⏳ M4 | Full variable system |
-| `Variable.remove()` | on Variable | ✅ M4 | Via `delete_variables`; T7-gated |
-| `VariableCollection.remove()` | on VariableCollection | ✅ M4 | Via `delete_variables`; T7-gated; cascade-removes collection's variables |
+| `Variable.remove()` | on Variable | ✅ M4 | Via `delete_variables`; principle-10-gated |
+| `VariableCollection.remove()` | on VariableCollection | ✅ M4 | Via `delete_variables`; principle-10-gated; cascade-removes collection's variables |
 
 ---
 
@@ -316,7 +316,7 @@ These methods operate on existing nodes to create new node types. `create_tree` 
 | `figma.subtract(nodes, parent)` | → BooleanOperationNode | 🔧 M3 | `booleanOperation: "SUBTRACT"` |
 | `figma.intersect(nodes, parent)` | → BooleanOperationNode | 🔧 M3 | `booleanOperation: "INTERSECT"` |
 | `figma.exclude(nodes, parent)` | → BooleanOperationNode | 🔧 M3 | `booleanOperation: "EXCLUDE"` |
-| `figma.transformGroup(nodes, parent, idx, modifiers)` | → TransformGroupNode | 🟡 M15 (gated) | `transform_group` tool (ship-gated: runtime availability unverified — niche 1.130.0 API; T7-feature-detected) |
+| `figma.transformGroup(nodes, parent, idx, modifiers)` | → TransformGroupNode | 🟡 M15 (gated) | `transform_group` tool (ship-gated: runtime availability unverified — niche 1.130.0 API; principle-10-feature-detected) |
 | `figma.combineAsVariants(nodes, parent)` | → ComponentSetNode | 🔧 M3 | Used by `create_component` for variant grouping |
 | `figma.flatten(nodes)` | → VectorNode | 📌 M5 | Flatten to vectors (destructive) |
 | `figma.ungroup(node)` | → SceneNode[] | 📌 M5 | Ungroup (destructive) |
@@ -331,7 +331,7 @@ These methods operate on existing nodes to create new node types. `create_tree` 
 | Resize node | `node.resize(w, h)` | 📌 M5 | |
 | Reparent node | `parent.appendChild(node)` | 📌 M5 | |
 | Delete node | `node.remove()` | 📌 M5 | |
-| Delete page | `page.remove()` | ✅ M4 | Via `delete_node` PAGE branch; T7-guarded (last-page → error, not throw) |
+| Delete page | `page.remove()` | ✅ M4 | Via `delete_node` PAGE branch; principle-10-guarded (last-page → error, not throw) |
 | Switch current page | `figma.setCurrentPageAsync(page)` | ✅ M4 | Via `delete_node` PAGE branch (current-page auto-switch before remove); feature-detected (absent → degrade) |
 | Clone node | `node.clone()` | 📌 M5 | |
 | Reorder children | `parent.insertChild(index, node)` | 📌 M5 | |
@@ -374,7 +374,7 @@ of [[figma-bridge/docs/specs/tool-surface]] for round-trip fidelity rules.
 | Write private plugin data | `node.setPluginData(key, value)` | ✅ | `set_plugin_data` (no namespace). An empty string clears. |
 | Read shared plugin data | `node.getSharedPluginData(ns, key)` / `getSharedPluginDataKeys(ns)` | ✅ | `get_plugin_data` with `namespace` |
 | Write shared plugin data | `node.setSharedPluginData(ns, key, value)` | ✅ | `set_plugin_data` with `namespace`; REST-readable |
-| Agent `context` convention | shared `pluginData` `figmabridge/context` | ⏳ | Planned (not yet implemented) — round-trippable `NodeSpec.context`, 2 KB cap; design of record in [[figma-bridge/docs/specs/self-describing-nodes]] |
+| Agent `context` convention | shared `pluginData` `figmabridge/context` | ✅ | Round-trippable `NodeSpec.context`. `create_node` and `update_node` write it. `get_node` and `get_nodes` return the full value. `inspect`, `search` and `get_components` return only `contextSummary`. A write above `CONTEXT_MAX_BYTES` (2048 bytes) fails. Design of record: [[figma-bridge/docs/specs/self-describing-nodes]] |
 
 ---
 

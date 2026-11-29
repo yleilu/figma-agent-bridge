@@ -17,14 +17,63 @@ related:
 
 # User Customization Layer
 
-> **Status:** design. This spec defines the user-authored **preference layer**. That layer sits on
-> top of the shipped skills of the Claude Code plugin. It is the sanctioned home for taste, concrete
-> values and stricter-than-basic standards. It governs a new user skill, `figma-bridge-prefs`. It
-> governs the customization half of the shipped helper `figma-setup`. It governs a shipped, inert
-> template. It changes no tool in [[figma-bridge/docs/specs/overview|overview.md]]. It partitions
-> the plugin layer per [[figma-bridge/docs/principles|P1]].
+## Requirements
 
-## 1. Goal & non-goals
+### Purpose
+This spec defines the user-authored **preference layer**. That layer sits on top of the shipped
+skills of the Claude Code plugin. It is the sanctioned home for taste, concrete values and
+stricter-than-basic standards. It governs the user skill `figma-bridge-prefs`, the customization
+half of the shipped helper `figma-setup`, and the shipped, inert template. It changes no tool in
+[[figma-bridge/docs/specs/overview|overview.md]]. It partitions the plugin layer per
+[[figma-bridge/docs/principles|principle 14]].
+
+### Intent
+1. Each kind of guidance must have one home. The shipped skills hold tool usage and the basic level
+   of the three pillars. `figma-bridge-prefs` holds every concrete value and every
+   stricter-than-basic standard. A design pattern ships in no skill.
+2. Nothing must write a preference file into the skills directory of the user until the user
+   explicitly asks for one. The layer adds no hook.
+3. A user with no `figma-bridge-prefs` must receive the basic level of the three pillars from the
+   shipped `figma-design` as the default.
+4. Accessibility must be a preference. No shipped skill holds an accessibility threshold, the
+   template ships WCAG AA as its default, and with no `figma-bridge-prefs` the reviewer states no
+   threshold.
+5. Only `figma-setup` may write `figma-bridge-prefs`, and its customization half must stay
+   opt-in.
+6. `figma-setup` must always write the skill named `figma-bridge-prefs`, and it must never take
+   the target name from user input.
+7. The template may only tighten the defaults. It must never hold a directive that relaxes
+   verification or destructive-op safety.
+8. An instantiated `figma-bridge-prefs` must carry `seeded_by: figma-agent-bridge` and its
+   `template_version`, so that a later update or repair identifies it.
+9. `figma-setup` must never clobber a user edit of `figma-bridge-prefs`. It may refresh only a
+   pristine seed.
+10. When `figma-bridge-prefs` exists, the `figma-designer` and `figma-reviewer` agents must load it
+    and read its references. The load must not depend on description co-discovery.
+11. An explicit value in the brief must outrank `figma-bridge-prefs`, and `figma-bridge-prefs` must
+    outrank the shipped defaults.
+12. No customization may suppress the hard floor: verification discipline and destructive-op
+    safety. The reviewer must report a violation of the floor whatever `figma-bridge-prefs` says.
+13. User scope must be the default scope of `figma-bridge-prefs`. Inside a git repo that already
+    uses a design system, `figma-setup` must also offer project scope.
+14. `figma-setup` must warn before a write when a user-scope `figma-bridge-prefs` would shadow a
+    project-scope one, in both write directions.
+15. A missing or malformed `figma-bridge-prefs` must degrade to the shipped defaults. The reviewer
+    must never report an error for it.
+16. `figma-bridge-prefs` content must never ride the feedback rail: no `record_feedback` and no
+    `send_feedback` body holds it.
+17. A taste, preference or default correction must route to `figma-bridge-prefs`, never into a
+    shipped skill.
+18. `figma-setup` must never copy, tailor or update over a symlinked instance, so that no write
+    reaches the template through the link.
+19. When no `figma-bridge-prefs` exists, the shipped build-loop skills must offer to run
+    `figma-setup`, and they must write nothing.
+
+## Design
+
+### 1. Goal & non-goals
+
+Serves intents 1 and 2.
 
 **Goal.** Give the durable Figma preferences of every user, and of every team, a single, owned,
 editable home. That home overrides the shipped skills where opinions legitimately differ. The
@@ -32,7 +81,7 @@ shipped skills stay universal. A user who customizes nothing still receives a pr
 A user who spends one interview with `figma-setup` receives their house style. That style then
 governs both building and review.
 
-**The partition (from [[figma-bridge/docs/principles|P1]]).** A shipped skill holds only tool usage
+**The partition (from [[figma-bridge/docs/principles|principle 14]]).** A shipped skill holds only tool usage
 and a basic level of the three universal professional practices, **the pillars**. The pillars are
 design-system-first, component-first and everything-responsive. Everything else is a preference. The
 user skill `figma-bridge-prefs` holds it: all concrete values, and any stricter-than-basic standard.
@@ -49,11 +98,13 @@ user skill `figma-bridge-prefs` holds it: all concrete values, and any stricter-
 - **The dev/test instance** that exercises this layer is not shipped. On a dev checkout it is a
   symlink onto the template, never a copy. See §6 "Dev mode".
 
-## 2. The layered model
+### 2. The layered model
+
+Serves intents 1 and 4.
 
 ```mermaid
 flowchart TB
-    subgraph Tools["Tool layer (T6 - no opinions)"]
+    subgraph Tools["Tool layer (principle 9 - no opinions)"]
         T["MCP tools"]
     end
     subgraph Shipped["Plugin layer - shipped skills"]
@@ -82,7 +133,7 @@ universally-defensible floor. The three pillars have one. It is a mild "prefer s
 reuse / responsive" baseline that no professional objects to. Everything-responsive's floor is
 directional too: masters hug, text wraps, squeeze-check before done. No number appears in any of it.
 A brand colour or spacing scale has no universal default. Any default there imposes one team's taste
-on all, so it ships nothing. This is the P1 rule, applied. The same test seems to admit
+on all, so it ships nothing. This is the principle 14 rule, applied. The same test seems to admit
 accessibility. "text should be legible" is likewise universally-defensible. Accessibility still
 ships nothing, because the pillars are construction discipline. A directional "prefer systematic
 design" is actionable with no number. An accessibility check, in contrast, is inert without a
@@ -90,7 +141,9 @@ concrete threshold. You cannot warn about contrast without a ratio. Accessibilit
 like every other concrete value, such as tokens, scale and ramp. It ships nothing, and it is not a
 process floor.
 
-### 2.1 The layer law (2026-08-26)
+#### 2.1 The layer law
+
+Serves intent 1.
 
 The bucket table above, stated as law, with the fourth bucket named:
 
@@ -106,7 +159,9 @@ second statement becomes a pointer. A SKILL.md body holds only always-on content
 reference earns a named load trigger. The `plugin-reviewer` skill, on the user side, is the
 audit that enforces all of this. It is run after any batch of skill edits.
 
-## 3. The two levels
+### 3. The two levels
+
+Serves intents 3, 4 and 12.
 
 The same three pillars appear in both layers at different levels. The shipped skill holds the
 **basic** level, the floor a user who customizes nothing receives. The `figma-bridge-prefs` template
@@ -125,7 +180,9 @@ holds verification discipline and destructive-op safety. Accessibility is not in
 preference, shipped as the template's WCAG AA default. A user without `figma-bridge-prefs` therefore
 has no accessibility check at all.
 
-## 4. `figma-bridge-prefs` — the user skill (not shipped)
+### 4. `figma-bridge-prefs` — the user skill (not shipped)
+
+Serves intents 1 and 10.
 
 `figma-bridge-prefs` is a single user-authored skill that overlays the shipped skills. It is not
 shipped. The user's own skills directory holds it (§8). It is the SSOT for that user's or team's
@@ -149,7 +206,9 @@ shipped skill loads only the concern it consumes:
 of receiving it. `figma-bridge-prefs` therefore overlays the two build-loop skills, `figma-design`
 and `figma-reviewer`.
 
-## 5. `figma-setup` — the shipped helper
+### 5. `figma-setup` — the shipped helper
+
+Serves intents 2, 5, 6 and 9.
 
 `figma-setup` is a lightweight, Figma-specific skill-creator. The Claude Code plugin ships it at
 `plugin/skills/figma-setup/`. The skill holds two responsibilities, and every user runs it. The
@@ -170,7 +229,9 @@ customize nothing.
   that the resolved path stays under the intended skills directory.
 - **Owns updates** (§9). It never clobbers a user edit.
 
-## 6. The template — shipped, inert, git-tracked
+### 6. The template — shipped, inert, git-tracked
+
+Serves intents 4, 7, 8 and 18. The inert template serves docs/specs/claude-plugin.md intent 18. The dev-mode links serve docs/specs/dev-ops.md intent 6.
 
 `plugin/skills/figma-setup/references/figma-bridge-prefs-template/` is a **shipped, git-tracked
 template directory**. It mirrors the `figma-bridge-prefs` skill structure (§4): a thin skill file
@@ -178,7 +239,7 @@ plus `references/house-style.md` and `review-standards.md`. The skill file ships
 not as `SKILL.md`, and `figma-setup` renames it to `SKILL.md` on copy. Claude Code can therefore
 never glob the template as a live shipped skill, whatever its skill discovery does. The template is
 a supporting asset. Nothing ever auto-loads it as a skill. It stays inert until `figma-setup` copies
-it wholesale into the user's skills directory. This is how good defaults ship without breaking P1.
+it wholesale into the user's skills directory. This is how good defaults ship without breaking principle 14.
 Taste ships only as an opt-in template that the user consciously adopts and then owns. It never
 ships as active shipped-skill guidance. The template `SKILL.md` frontmatter holds the
 `template_version` (§9).
@@ -214,7 +275,7 @@ also removes a user-scope duplicate that would shadow them. It never touches a d
   Those thresholds are a preference, shipped as the WCAG AA default that the user then edits.
 - **Lint-gated in CI.** The lint checks for valid frontmatter and a size under a cap. It also checks
   that the template introduces no `skip`, `relax` or `disable` of verify or safety. The lint
-  intentionally no longer scans the accessibility thresholds. They are a preference, not a floor.
+  does not scan the accessibility thresholds. They are a preference, not a floor.
   Two things guarantee the shipped accessibility default instead. The first is shipped-skill review
   rigor. The second is a positive lint assertion that the template still ships its WCAG AA default.
   The template is reviewed with the same rigor as a shipped skill.
@@ -222,7 +283,9 @@ also removes a user-scope duplicate that would shadow them. It never touches a d
   `template_version` (§9). A later update or repair then identifies it, and the file is honest about
   its origin.
 
-## 7. Trigger & precedence
+### 7. Trigger & precedence
+
+Serves intents 10, 11 and 12.
 
 **Trigger: how `figma-bridge-prefs` reaches the build loop.** The `figma-designer` and
 `figma-reviewer` subagents consume the shipped skills. Description-based co-discovery is not
@@ -245,8 +308,7 @@ guaranteed there. The load path is therefore explicit, not incidental:
 
 - A brief outranks the preferences. An explicit value in the brief being built from is the
   client speaking. Its own tokens, scale and scope are such values. `figma-bridge-prefs` governs
-  what the brief leaves unsaid. This was every build's practiced behavior. This spec states it here
-  so that it is a rule, not a habit.
+  what the brief leaves unsaid.
 - `figma-bridge-prefs` wins on taste, policy and defaults. It raises the level of
   design-system-first and component-first. It supplies the concrete values. It sets the
   accessibility thresholds, and the template ships WCAG AA as the default. Without it, the shipped
@@ -261,7 +323,9 @@ guaranteed there. The load path is therefore explicit, not incidental:
   checks accessibility against the loaded `figma-bridge-prefs` thresholds, which are WCAG AA by the
   template default. With no prefs it states no threshold, and the dimension is unchecked.
 
-## 8. Scope & the shadowing guard
+### 8. Scope & the shadowing guard
+
+Serves intents 13 and 14.
 
 `figma-bridge-prefs` may take **user scope** or **project scope**. User scope is
 `~/.claude/skills/figma-bridge-prefs/`. It applies across all the user's Figma work, per machine.
@@ -281,7 +345,9 @@ with a team.
   figma-bridge-prefs will shadow this project's committed one"). This spec documents the guard here
   so that the interaction is never a surprise.
 
-## 9. Updates & the contract version
+### 9. Updates & the contract version
+
+Serves intents 8, 9 and 15.
 
 The template evolves. An instantiated `figma-bridge-prefs` is the user's, and it diverges.
 `figma-setup` owns the reconciliation:
@@ -298,7 +364,9 @@ The template evolves. An instantiated `figma-bridge-prefs` is the user's, and it
   Accessibility is unchecked in that state. `review-standards` holds its thresholds. The reviewer
   never errors on a malformed or missing preference file.
 
-## 10. Onboarding
+### 10. Onboarding
+
+Serves intents 2 and 19.
 
 Every user already meets `figma-setup` while installing, because it materialises the Figma plugin
 payload (§5). That encounter seeds no preferences. There is no auto-seed. Instead:
@@ -309,17 +377,19 @@ payload (§5). That encounter seeds no preferences. There is no auto-seed. Inste
 - The README documents `figma-setup` as the way to set house style too. The user has already run
   that helper to install the Figma plugin.
 
-## 11. Relationship to other specs
+### 11. Relationship to other specs
 
-- **[[figma-bridge/docs/principles|principles.md P1]]** holds the governing partition. Tool usage
+Serves intents 1, 4, 16 and 17.
+
+- **[[figma-bridge/docs/principles|principles.md principle 14]]** holds the governing partition. Tool usage
   and the basic professional-practice floor ship. All else is a preference in the user skill. This
-  spec is the mechanism, and P1 is the rule. T6 and T9, the tool layer, are unaffected.
+  spec is the mechanism, and principle 14 is the rule. Principles 9 and 12, the tool layer, are unaffected.
 - **[[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]]** catalogs `figma-setup` and the
   user preference layer in §6. In §6.1 it states the basic floor. In §6.7 it points here as the
   SSOT. It also owns `figma-setup`'s other, mandatory half, which materialises the Figma plugin
   payload (§5.1).
 - **[[figma-bridge/docs/specs/feedback-system|feedback-system.md]]** keeps opinion out of the
-  neutral meta-tools, through its Layer split and P1. This spec adds the further guard (see
+  neutral meta-tools, through its Layer split and principle 14. This spec adds the further guard (see
   Fold-back split, below). A taste or preference correction routes to `figma-bridge-prefs`, never to
   a shipped skill. `figma-bridge-prefs` content never rides the feedback rail off-box.
 - `figma-reviewer`'s `references/checks.md` ships only the hard floor and the internal-consistency
@@ -339,7 +409,7 @@ shipped skills over time. Nothing ever quotes `figma-bridge-prefs` content into 
 `send_feedback`. The feedback rail must not carry a user's private house style, tokens or client
 conventions off the machine.
 
-## 12. Acceptance criteria
+## Acceptance criteria
 
 - [ ] A user with no `figma-bridge-prefs` receives the basic design-system-first and
       component-first floor from `figma-design`. No preference file exists in their skills
@@ -363,11 +433,7 @@ conventions off the machine.
 - [ ] `figma-bridge-prefs` content never appears in a `record_feedback` or `send_feedback` body.
 - [ ] A missing or malformed `figma-bridge-prefs` degrades to shipped defaults, never an error.
 
-## 13. Open items
+## Open questions
 
 - **Concrete starter values.** The exact spacing scale, token set and type ramp that the template
   ships are a design task for the template itself. That task runs with shipped-skill review rigor.
-- **Trigger reliability (settled).** The load guarantee is the explicit agent-def load plus the
-  backstop (§7, paths 1–2). The `figma-bridge-prefs` description co-fire (§7, path 3) is a
-  supplementary best-effort. The agents carry `Read`, so the read-the-reference step in paths 1–2
-  actually completes. Without `Read`, the overlay's `references/*.md` would be unreachable.

@@ -25,19 +25,65 @@ related:
 
 # Change Feed
 
-> This spec obeys [[figma-bridge/docs/principles|the principles]]. This feature spans all three layers,
-> and the split is load-bearing. The bridge holds the listeners, the self-write attributor, the
-> accumulator and the push frame. It also holds the attribution the push frame carries, the server
-> buffer and the count mirror. The server buffer subtracts per consumer and holds a per-id run
-> history. The bridge contract is uniform (**B1**) and per-file (**B3**). `pull_changes` is a
-> no-opinion tool (**T6**, **T4**, **T10**). The mechanics of reading the block and draining before
-> acting are tool usage. The design-loop skill owns them (**P1**). The change feed is a best-effort
-> freshness hint, never an authoritative guarantee (**T7**). Tool contracts are authoritative in
-> [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]. The wire envelope is authoritative in
-> [[figma-bridge/docs/specs/request-envelope|request-envelope.md]]. This spec defines the design
-> those docs absorb.
+## Requirements
 
-## Overview
+### Purpose
+This spec obeys [[figma-bridge/docs/principles|the principles]]. It defines the change feed: how the
+bridge captures the edits in a Figma file, attributes each edit to the session that caused it,
+buffers the edits per file and per session, and reports them to the agent. Tool contracts are
+authoritative in [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]. The wire envelope is
+authoritative in [[figma-bridge/docs/specs/request-envelope|request-envelope.md]]. This spec
+defines the design that those docs absorb.
+
+### Intent
+1. Before the agent acts on a file, it must be able to read what changed in that file since its
+   last drain and that its own session did not cause.
+2. The change feed must stay a hint and never claim to catch every change. An action on a removed
+   node must still fail with `NODE_NOT_FOUND`.
+3. The change feed must never report a history as continuous when it is not. Each detected loss of
+   a change and each detected disconnect must set the baseline state to `gap`. A history with no
+   anchor must report `no_baseline`. The feed must never discard a change silently.
+4. The unit of attribution must be the Claude Code session. Each session must receive the changes
+   that the user and the other sessions cause, and never the writes of its own session or of its
+   subagents.
+5. Where attribution is not certain, the change feed must report too much rather than too little.
+   Only the residuals that the Limitations section states can hide a change from a session.
+6. A change that Figma delivers late must still be attributed to the command that caused it,
+   however long the delay.
+7. After a session stops dispatching commands, its claims on nodes must release, so that the later
+   edits of the user on those nodes reach that session.
+8. The activity of one session must not cause a different session to receive its own writes as
+   foreign changes. The one exception is the backstop on the number of writers that hold retained
+   claims at one time.
+9. A drain must let the agent tell a write of its own session that landed and was then overwritten
+   from a write that never landed.
+10. A change record must carry the final value of each changed property that fits the size caps.
+    Each changed property must appear by name, and the feed must never drop a change to make room
+    for a value.
+11. A drain must stay bounded. A truncated drain must return the changes that fit, and a mechanical
+    count of the places that hold the rest.
+12. The change feed must never spend the relay send budget that a command reply needs.
+13. The presence block must carry, on each turn, the pending-edit count and the baseline state of
+    each file. The count must count distinct changed things outside the reading session.
+    Navigation must never raise it, and a missing signal must never read as zero.
+14. `pull_changes` must return the changes already captured, whatever the liveness of the file. It
+    must never join a channel as a side effect, and it must never guess which file the agent meant.
+15. A component-relevant change must mark the component index stale for every session, whichever
+    session wrote it.
+16. With no session id, a lone session must keep the single-agent behavior: its own writes drop and
+    the edits of the user reach it. The feature must never become silently inactive.
+17. The change feed must report page and selection changes as latest-wins context. A context record
+    must keep a bounded size, also for a large selection.
+18. A drain must never expose the session ids of other sessions. It can only label a change as
+    caused by another agent.
+19. The change feed must never lock, queue, order or reconcile concurrent writers. It only reports
+    what each writer did.
+
+## Design
+
+### Overview
+
+Serves intents 1 and 2.
 
 Between two agent turns the file keeps changing without the agent. The user moves, renames,
 restyles and removes nodes. A second agent session on the same file writes to it too. The agent's
@@ -67,12 +113,14 @@ It is pull-based by necessity. An agent only perceives state when it calls a too
 subscriptions never reach the agent's reasoning loop. So the design is a pollable tool plus a hook
 that reports the signal, not a stream.
 
-It is a hint, not a guarantee (**T7**). The change feed is a nudge. It reduces stale-action
+It is a hint, not a guarantee (**principle 10**). The change feed is a nudge. It reduces stale-action
 surprises and lets the agent re-plan proactively, but it never promises to have caught every change.
 The ultimate guard remains that acting on a removed node fails loudly (`NODE_NOT_FOUND`). The change
 feed's job is to make that rare, not to replace it.
 
-## Scope
+### Scope
+
+Serves intents 1, 2 and 19.
 
 **Covers:** the edits the Figma plugin captures from Figma events while it is connected. The spec covers
 the source-side attribution of each change to the session whose command caused it. It covers the run
@@ -116,18 +164,30 @@ itself.
   ([[figma-bridge/docs/specs/component-index|component-index.md]]). This change feed is a parallel
   consumer of one frame, not a replacement.
 
-## Three-layer placement
+### Three-layer placement
+
+Serves intents 1 and 13.
+
+The bridge holds the listeners, the self-write attributor, the accumulator and the push frame. It
+also holds the attribution that the push frame carries, the server buffer and the count mirror. The
+server buffer subtracts per consumer and holds a per-id run history. The bridge contract is uniform
+(**principle 1**) and per-file (**principle 3**). `pull_changes` is a no-opinion tool (**principle 9**, **principle 7**, **principle 13**). The
+mechanics of reading the block and draining before acting are tool usage. The design-loop skill owns
+them (**principle 14**). The change feed is a best-effort freshness hint, never an authoritative guarantee
+(**principle 10**). This feature spans all three layers, and the split is load-bearing.
 
 | Layer | Responsibility here |
 |---|---|
-| **Bridge** | Plugin listeners → self-write attributor → accumulator → the enriched `document_changed` push (**B1**); server buffers per `fileKey` (**B3**), each subtracting its own session's writes on ingest; the count mirror file. Carries changes faithfully; compacts events into runs, carries the values they left and names their writer, but never interprets node *meaning* (**B1**). |
-| **Tool** | `pull_changes({fileKey, limit?, detail?})` drains the buffer and returns it in a compact, bounded envelope (**T4/T10**), folded per id by default and per run on request. Pure capability, no opinion (**T6**). |
-| **Plugin** | The count mirror feeds `pending_edits` / `pending_edits_state` in the always-on presence block. The design-loop skill states the mechanics of the loop: which field to read, when the drain is worth a call, what a broken baseline obliges. That is tool usage under **P1**, not taste. It is how an agent operates the surface, and it has no defensible alternative reading. Anything about how often to re-check beyond that is a preference (re-read before every batch, not just before a destructive one), and `figma-bridge-prefs` holds it. |
+| **Bridge** | Plugin listeners → self-write attributor → accumulator → the enriched `document_changed` push (**principle 1**); server buffers per `fileKey` (**principle 3**), each subtracting its own session's writes on ingest; the count mirror file. Carries changes faithfully; compacts events into runs, carries the values they left and names their writer, but never interprets node *meaning* (**principle 1**). |
+| **Tool** | `pull_changes({fileKey, limit?, detail?})` drains the buffer and returns it in a compact, bounded envelope (**principles 7 and 13**), folded per id by default and per run on request. Pure capability, no opinion (**principle 9**). |
+| **Plugin** | The count mirror feeds `pending_edits` / `pending_edits_state` in the always-on presence block. The design-loop skill states the mechanics of the loop: which field to read, when the drain is worth a call, what a broken baseline obliges. That is tool usage under **principle 14**, not taste. It is how an agent operates the surface, and it has no defensible alternative reading. Anything about how often to re-check beyond that is a preference (re-read before every batch, not just before a destructive one), and `figma-bridge-prefs` holds it. |
 
 A client without the skill can still call `pull_changes` deliberately. The tool carries no opinion
-(**T6**), and the skill only documents its operation.
+(**principle 9**), and the skill only documents its operation.
 
-## Events captured
+### Events captured
+
+Serves intents 1 and 17.
 
 The Figma plugin's sandbox holds three `figma.on(...)` listeners. `documentchange` carries both node
 and style changes. Style edits arrive as its `STYLE_CREATE` / `STYLE_DELETE` /
@@ -145,7 +205,9 @@ so their noise cannot flood the buffer.
 Deliberately excluded: `stylechange`, `drop`, `run`, `close`, `textreview`, codegen, FigJam timers,
 ui `message`.
 
-## Attribution — which session caused a change
+### Attribution — which session caused a change
+
+Serves intents 4, 5 and 12.
 
 `origin: 'LOCAL'` covers the user's edits and every edit the Figma plugin issues alike (see Design
 constraints). So a change is only ever separable from the agent's own work at source. It is
@@ -179,12 +241,12 @@ the rest. Every other split fails on a fact of the transport:
 Attribution therefore rides the frame, and the relay broadcasts the frame. Every consumer sees every
 session's records and discards its own.
 
-### The writer key is the session
+#### The writer key is the session
 
 The unit of attribution is the **Claude Code session**. `meta.sessionId` names it
 ([[figma-bridge/docs/specs/request-envelope|request-envelope.md]]), and it already rides every
 command frame the Figma plugin receives. The Figma plugin's UI iframe forwards it into the sandbox
-alongside the B3 target, so the write scope can key on it. That field is an internal message field,
+alongside the principle 3 target, so the write scope can key on it. That field is an internal message field,
 not a wire addition.
 
 **Not `agentId`.** A session's subagents share its `sessionId`, and `agentId` alone separates them.
@@ -203,7 +265,7 @@ both `sessionIdentity.current() ?? '_unattributed'`. No platform session id coll
 same format argument the count mirror makes). A stray agent-supplied one is the same benign
 misroute.
 
-### A record names its LATEST writer, not everyone who has touched the id
+#### A record names its LATEST writer, not everyone who has touched the id
 
 Two sessions can both have touched one id. A moved a node, B moved it again, and both generations
 are still retained when a change on it arrives. `by` names only the later toucher.
@@ -230,7 +292,7 @@ millisecond unorderable. Figma applies last-write-wins, so the latest toucher se
 carries. That is what makes that session, and only that session, the one for whom the record is not
 news.
 
-### Two masks, because the reflow rule is per consumer
+#### Two masks, because the reflow rule is per consumer
 
 `rf` stays a set, and the asymmetry with `by` is deliberate. The two masks make different
 claims. `by` claims authorship of one change, and a run has one writer. So two names there is not a
@@ -262,7 +324,7 @@ once per consumer, at ingest, against that consumer's own `rf` bit. That rule su
 survives. The algebra is the same subtraction either way. What is session-scoped is whose closure
 the server evaluates it against.
 
-### What it costs
+#### What it costs
 
 Every agent write crosses the wire. That holds on a file with one agent too, where the sole
 consumer will discard the write. The design pays that cost deliberately, and the shape of it
@@ -291,14 +353,14 @@ matters:
   own writes included. The agent's own server drops those at ingest. On a file with one agent those
   writes are the whole population. So the design pays the full value cost for zero delivered
   information. It is the same deliberate trade as carrying own-writes at all. The Figma plugin
-  cannot know who is listening. The design now pays that trade in bytes as well as frames.
+  cannot know who is listening. The design pays that trade in bytes as well as frames.
   `VALUE_MAX_BYTES` × `RECORD_VALUE_BUDGET` bounds it per record, and the flush rate does not. So a
   build makes frames no more frequent, and each frame heavier.
 - A co-agent's build inflates the count. A session that builds three hundred nodes leaves three
   hundred pending things in every other session's buffer. That count is honest. They did change, and
   none of them by that reader. Those three hundred records are no longer drainable in one bounded
   call. The design keeps the drain bounded rather than special-casing size. What an agent does with
-  a large foreign count is tool usage under **P1**. For example, an agent re-reads a region rather
+  a large foreign count is tool usage under **principle 14**. For example, an agent re-reads a region rather
   than consuming three hundred records.
 
 The alternative elides at source whenever the Figma plugin believes the frame carries one session's
@@ -308,7 +370,7 @@ and has only ever drained has issued no command the Figma plugin could have seen
 guess starves exactly the consumer that is quietest: silence, when the guess is wrong, to save
 bytes.
 
-### What a second session can stand in for
+#### What a second session can stand in for
 
 A second session's writes are foreign to the first by construction. So the conditions that otherwise
 need the user at the keyboard are producible by a second agent. Those conditions are a create, an
@@ -323,7 +385,9 @@ causes that shape. A second session can therefore stand in for *who* caused a ch
 *what the user's change looks like on the wire*. The two are separate claims, and only the first is
 machine-producible.
 
-## The change record
+### The change record
+
+Serves intents 9, 10, 11 and 17.
 
 ```ts
 type ChangeOp =
@@ -404,7 +468,7 @@ decidable.
   hold. Records are numerous. One flush can carry a whole build. So each record pays for the field,
   and a session id is a long opaque value to pay repeatedly. An integer is a few bytes against
   roughly fifty. The frame pays for the ids themselves once, however many records reference them
-  (**T4**). And the two-letter names are the same economy. A field name on a numerous record is wire
+  (**principle 7**). And the two-letter names are the same economy. A field name on a numerous record is wire
   cost like any other. That is why the verbose alternative is the frame table, where the frame pays
   it once.
 - Absent means unattributed, and unattributed means everybody keeps it. Every consumer keeps a
@@ -429,15 +493,15 @@ decidable.
   reconstructing. Ordering across different ids carries no meaning. A record that the accumulator
   merged from two runs under `RUNS_PER_ID_CAP` carries `merged`. So the server sees a loss of order
   at source, and does not mistake it for a genuine single run.
-- `select` is bounded (**T10**). A marquee over a thousand nodes must not put a thousand ids on the
+- `select` is bounded (**principle 13**). A marquee over a thousand nodes must not put a thousand ids on the
   wire. `ids` is truncated to `SELECT_IDS_CAP`, and `count` carries the true size when truncated.
   The cap is a tuning constant, not a contract. The invariant is that a `select` record is O(1) in
   wire size.
 
-### Values, and the cap that bounds them
+#### Values, and the cap that bounds them
 
 A record that names `x` as changed poses a question. A record that says `x = 20` answers one. The
-difference is a re-read per node per drain, on the surface **T4** governs most tightly. So a record
+difference is a re-read per node per drain, on the surface **principle 7** governs most tightly. So a record
 carries a value where it is cheap and withholds it where it is not. It withholds per property rather
 than per record. So one expensive property never costs the twenty cheap ones beside it.
 
@@ -481,7 +545,7 @@ than per record. So one expensive property never costs the twenty cheap ones bes
   run that set it (see Runs). Union is right for property names and wrong for values. Two writes to
   `x` have one final value, and a union of values is not a value.
 
-### The locator
+#### The locator
 
 Each node record carries a best-effort **`pg`** and a best-effort **`fr`**. `pg` is the page the node
 is on. `fr` is the ancestor that is a direct child of that page, or the node's own id when it is one.
@@ -498,13 +562,15 @@ A node created and deleted with no delivery boundary between them has nothing to
 because the attributor admits the update on a node the runtime has already removed, and the walk
 finds no parent.
 
-Two ids per record is a real per-record cost under **T4**, and it buys two things. It makes a
+Two ids per record is a real per-record cost under **principle 7**, and it buys two things. It makes a
 truncated drain able to say where the remaining changes are, rather than only how many (see
 Bounding). It also makes the standing advice for a large foreign count actionable. That advice is to
 re-read the affected region rather than consume the list. Without a locator the agent has no way to
 name the region. Styles are never located. A style has no place in the node tree.
 
-## The push frame
+### The push frame
+
+Serves intents 3 and 4.
 
 Records ride the `document_changed` push. The frame's identity fields ride in `meta`. That matches
 the push shape [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] publishes. The body
@@ -537,7 +603,7 @@ The relay parses every frame and re-broadcasts the parsed object. So the relay s
 described here that is not in `metaSchema` does not exist on the wire. `params` is a free record, and
 the relay forwards it whole.
 
-### Why attribution rides `params`, not `meta`
+#### Why attribution rides `params`, not `meta`
 
 `meta` answers *who is speaking and about which connection*. That is one value per frame.
 Attribution is per record. One frame carries the work of every session that wrote inside the flush
@@ -557,18 +623,18 @@ body to the Figma plugin's UI iframe. The UI iframe still stamps only `meta`, an
 nothing about causation. That is the same division that lets it stamp an unsaved file's identity
 without the sandbox knowing a channel.
 
-### Wire version
+#### Wire version
 
 `writers[]`, `by`, `rf`, `set`, `pg`, `fr`, `merged` and the one-record-per-run rule all change the
 frame the server parses. So the Figma plugin and the server adopt them together, and the change bumps
-the MINOR under **B2**.
+the MINOR under **principle 2**.
 [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] enumerates the frame changes that
 do. It is a coordinated change, not an optional extra field. A peer that ignores the masks does not
 merely lose an enrichment. It keeps its own writes and reports them back to itself as foreign. That
 is tolerable as a degrade, and wrong as a steady state. The handshake refuses a minor skew at the
 file gate before the degrade can persist. That is why the degrade is a transient rather than a mode.
 
-### Identity — `meta.fileKey`, and it is the synthKey
+#### Identity — `meta.fileKey`, and it is the synthKey
 
 `meta.fileKey` carries the **addressable file identity**. It is `figma.fileKey` when the file is
 saved. It is the Figma plugin's channel when the file is not saved. That is the `synthKey` rule the
@@ -582,13 +648,13 @@ as part of the addressing model. This spec,
 [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] and the file gate reference it.
 
 The identity is not in `params`, and it is not named `fileId`. Every other frame on this wire carries
-file identity in `meta` (**B1**, **B3**). **B1** means one envelope, learned once. Under **B3** the
+file identity in `meta` (**principle 1**, **principle 3**). **Principle 1** means one envelope, learned once. Under **principle 3** the
 canonical param name is `fileKey` everywhere. The server silently drops a push whose `meta.fileKey`
-is absent or empty. The server cannot route it to a buffer. Inventing a route would violate B3.
+is absent or empty. The server cannot route it to a buffer. Inventing a route would violate principle 3.
 
 The server's push handler takes `(params, meta)`. The frame shape is part of the versioned wire
 contract. [[figma-bridge/docs/specs/version-handshake|version-handshake.md]] enumerates the changes
-to it that bump the minor under **B2**. The file gate refuses a Figma plugin at a skewed version with
+to it that bump the minor under **principle 2**. The file gate refuses a Figma plugin at a skewed version with
 `INCOMPATIBLE`, before the server can act on it. So a dropped push from a skewed Figma plugin is not
 a silent degrade. The loud failure precedes it.
 
@@ -604,7 +670,7 @@ It never presents as a re-join. The epoch and opening-flush machinery below ther
 reconnect case for saved files. For unsaved files a reload lands on the same honest answer (no
 baseline) by a different route. The previous session's buffer and count file are orphaned.
 
-### `epoch` — the baseline anchor
+#### `epoch` — the baseline anchor
 
 `epoch` is the Figma plugin's **connection nonce**. It rides two paths. The first is the `register`
 frame. So the channel registry holds it, and `GET /channels` reports it as a
@@ -621,7 +687,7 @@ long after the Figma plugin registered. So the server can never receive that con
 flush. The server already read the registry entry to resolve the file. Reading the epoch from that
 entry gives it a baseline anchor. That costs no extra frame and no replay mechanism.
 
-### `seq` — gap detection
+#### `seq` — gap detection
 
 `seq` counts push frames on one connection. It starts at `0` for the opening flush and increments by
 one per frame. The server tracks the last `seq` it saw per `(fileKey, epoch)`. A **gap** is a frame
@@ -634,7 +700,7 @@ Two residuals remain, and Limitations states both. A drop of the last frame of a
 successor stays invisible until the next connection event. Accumulator eviction discards records at
 source. The accumulator reports that eviction via `overflow`, never silently.
 
-### The opening flush
+#### The opening flush
 
 Immediately after a successful `register` the Figma plugin pushes one `document_changed` frame with
 `changes: []`, `indexStale: false`, `seq: 0` and the fresh `epoch`.
@@ -648,7 +714,9 @@ With it, the reconnect itself is the signal. It costs one empty frame per connec
 only deliberately empty frame. The flusher otherwise suppresses a flush with no admitted records and
 `indexStale: false`.
 
-## Plugin-side pipeline
+### Plugin-side pipeline
+
+Serves intents 4, 5, 6, 7, 8, 12 and 17.
 
 Four small pieces, in order. Each piece is independently testable. None of them is inside the
 command switch.
@@ -675,7 +743,7 @@ flowchart TB
     ST -->|document_changed| Relay["relay broadcast"]
 ```
 
-### 1. `WriteScope` — where each session's own writes are known
+#### 1. `WriteScope` — where each session's own writes are known
 
 ```ts
 type WriteScope = {
@@ -739,7 +807,7 @@ unsound here. Dispatches interleave at every `await`. So a node created after a 
 image fetch would be claimed under whichever session dispatched in the meantime. That misattribution
 is silent, and it lands on the silence side, because the record is then suppressed for a session
 that did not cause it. So the writer is a parameter of the dispatch. It is threaded from the message
-that carries it, exactly the way the B3 target already is. It is threaded through the same
+that carries it, exactly the way the principle 3 target already is. It is threaded through the same
 enumerable set of creating paths. The cost is a parameter on each of them, paid once.
 
 Only a dispatch that can cause an event is harvested. A pure read mutates nothing and moves no
@@ -935,7 +1003,7 @@ ancestors and their children", which on a page-root write would hold every top-l
 wider than "siblings and direct children", which leaves uncovered the nested hug chains that
 design-system-first construction makes the common shape.
 
-### 2. `SelfWriteAttributor` — the attribution rule
+#### 2. `SelfWriteAttributor` — the attribution rule
 
 ```ts
 type SelfWriteAttributor = {
@@ -981,14 +1049,14 @@ session, so a drop taken here is a drop taken for readers whose answer is differ
 - A writer in `by` loses the whole record, with no per-property attribution. Computing
   "which Figma property names did this command set" would require a table from every tool's
   expression-object params to `NodeChangeProperty` names. Such a table is enormous and drift-prone.
-  T8's grammar defeats it. One atom sets many properties. It is the same refusal that makes per-prop
+  Principle 11's grammar defeats it. One atom sets many properties. It is the same refusal that makes per-prop
   attribution impossible between two writers.
 - Context slots are decided per slot, and only the `page` slot can ride retention.
   `admitContext(rec)` drops a record that describes a navigation some dispatch is causing. It drops
   either slot while any writer has a dispatch in flight. The `page` slot is not dropped beyond that.
   It carries an id, so it is stamped like any other record. The session that navigated discards its
   own at ingest, while the others learn that the page changed under them. Without attribution the
-  agent's own page switch would return as "the user just switched page" (a **T7** violation).
+  agent's own page switch would return as "the user just switched page" (a **principle 10** violation).
   Because delivery is deferred, it would return that way long after the command exited. That is why
   the page slot rides membership rather than the in-flight flag alone. A `select` record cannot ride
   membership. It carries no id, and its `ids` are the current selection rather than an identity. So
@@ -1041,7 +1109,7 @@ rather than as an agent. That is still over-reporting, now also a mislabel, and 
 Limitations. Minting per frame is what keeps both a per-flush accident rather than a state the
 connection can reach.
 
-### 3. `ChangeAccumulator` — folds immediately, evicts loudly
+#### 3. `ChangeAccumulator` — folds immediately, evicts loudly
 
 ```ts
 type ChangeAccumulator = {
@@ -1103,7 +1171,7 @@ spec is arbitrarily large, and a `batch` can chain several inside one window. So
 bound. A build that reaches its last stage takes the `overflow` arm and breaks every consumer's
 baseline, the builder's included (see Limitations).
 
-### 4. Flusher — emission policy
+#### 4. Flusher — emission policy
 
 - **Trailing debounce (`FLUSH_DEBOUNCE_MS`) with a max-wait ceiling (`FLUSH_MAX_WAIT_MS`).** The
   ceiling is what makes a continuous ten-second drag flush periodically instead of never. Both are
@@ -1139,7 +1207,9 @@ baseline, the builder's included (see Limitations).
   Figma plugin that merged across a writer change would destroy history the server has no way to
   reconstruct. Frame economy is discretionary. The break at a writer change is not discretionary.
 
-## Server buffer model
+### Server buffer model
+
+Serves intents 3, 4, 9 and 11.
 
 The server holds one buffer per `fileKey` in its own memory. The Figma plugin does not hold it. The
 relay does not hold it.
@@ -1194,7 +1264,7 @@ type FileBuffer = {
 entries never count. They record what this session itself did. A count that rose on the agent's own
 writing would be the exact signal this design subtracts at ingest to avoid. Context slots never count
 either. A selection or page push must not inflate the number. Otherwise the block would nudge on pure
-navigation, and it would claim edits when nothing was edited (**T7/T4**).
+navigation, and it would claim edits when nothing was edited (**principles 10 and 7**).
 
 `pendingCount` counts distinct changed things, not actions, and not runs. Collapse means forty drags
 of one node render as `1`. A node the user moved, an agent restyled and the user moved again renders
@@ -1209,7 +1279,7 @@ one shared thing with a drain race. Attribution makes that split load-bearing ra
 convenient. The buffer is where a record stops being a change and becomes a change relative to a
 reader.
 
-### Runs — the collapse breaks at a writer change
+#### Runs — the collapse breaks at a writer change
 
 Collapsing an id to its net effect answers *what is it now* and destroys *how it got there*. The
 second question is not optional. An agent set `x = 10`. It then drains a record saying `x = 20`. It
@@ -1285,7 +1355,7 @@ two foreign runs and nothing else. It loses no change, no property and no value.
 the part a reader is least likely to be asking about. Only the runs view reports the flag, and the
 loss is visible there. The folded view is unaffected by construction.
 
-### Subtraction at ingest — each consumer drops its own
+#### Subtraction at ingest — each consumer drops its own
 
 The server's own writer is `sessionIdentity.current() ?? '_unattributed'`, the same value the count
 mirror keys its file on. For every arriving record the server resolves that writer to its bit
@@ -1340,7 +1410,7 @@ is a deliberate consequence rather than a side effect:
   than a history of it. The position is not an extravagance. It is the difference between a fold
   that can say *your write was superseded* and one that says it when the opposite is true.
 
-### `mine` — the evidence that a write landed
+#### `mine` — the evidence that a write landed
 
 Subtracting a session's own writes is what makes the change feed answer *what changed that I did not
 cause*. It is also what would make the superseded-versus-never-landed question unanswerable. That is
@@ -1379,7 +1449,7 @@ failure than the ambiguity the run model exists to remove.
   never does.
 - The folded `mine` carries only what the record reports on. That is the names it shares with
   `props`, plus any structural literal it holds. A property in `mine` that no foreign run overwrote
-  raises no question. So naming it would spend tokens to say nothing (**T4**). The structural
+  raises no question. So naming it would spend tokens to say nothing (**principle 7**). The structural
   literals stay unconditionally, because they are what pairs with `op`. The runs view is unnarrowed.
   Each self run carries the names it caused.
 - An entry with nothing left to report becomes a shadow. When the suppression has degraded the
@@ -1394,7 +1464,7 @@ failure than the ambiguity the run model exists to remove.
   this session's reflow closure holds it. That property enters the self run like any other. The claim
   *this session caused this property's value here* is true whether the session named the property or
   merely re-flowed the node. Splitting the two would cost a field to answer a question with no
-  different action behind it (**T4**).
+  different action behind it (**principle 7**).
 - Vocabularies do not collide. No `NodeChangeProperty` or `StyleChangeProperty` has the name `create`
   or `delete`, so one flat list carries both ops and property names without ambiguity.
 
@@ -1406,7 +1476,7 @@ question is still open. `BUFFER_CAP` bounds it, and releases it first (see Bound
 `src` labels the residue. Another session caused a run whose `WriterKey` is non-empty. An empty key
 means the user, or something the attributor could not resolve. The drain renders that as
 `src: 'agent'` and nothing finer. Another session's id is an opaque value the reader cannot act on.
-Expanding it per record would spend wire on a distinction without a decision behind it (**T4**). The
+Expanding it per record would spend wire on a distinction without a decision behind it (**principle 7**). The
 drain therefore derives `src` from the key at drain time, rather than storing it. That is what keeps
 the key private and the label cheap.
 
@@ -1421,7 +1491,7 @@ a foreign agent's write without its label whenever a user edit shares the record
 the per-run answer asks for `detail: 'runs'`. Each run there carries its own `src`, and the
 alternation is visible. That alternation includes this session's own place in it.
 
-### Collapse algebra — total, and it takes the writer as an argument
+#### Collapse algebra — total, and it takes the writer as an argument
 
 Both the Figma plugin's accumulator and the server buffer apply this algebra per id. The arriving
 record's writer decides which table applies. A record whose writer matches the last run's writer
@@ -1492,7 +1562,7 @@ same table with one cell amended. The amendment is the whole reason the writer i
   Event reordering is possible, and a table with holes is a spec that says nothing at the moment it
   matters.
 
-### Baseline lifecycle
+#### Baseline lifecycle
 
 A baseline opens when the server successfully joins that file's channel. That join is the auto-join
 inside the file gate, or an explicit connect. That is the only event that makes the server a
@@ -1515,7 +1585,7 @@ recipient of the file's broadcasts. So it is the only event that can start a con
 - For a never-saved file a Figma plugin reload presents as a different `fileKey` entirely. The server
   creates a new buffer for it, at `no_baseline`. The old buffer and its count file are orphaned.
 
-### The two broken-baseline states
+#### The two broken-baseline states
 
 A drain reports a state that is not `ok` whenever the buffer's continuous history is not trustworthy.
 Never a silent gap while claiming `ok`. The two values differ in what they oblige, which is why they
@@ -1544,7 +1614,7 @@ Outside these arms the drain is `ok` and authoritative for what the change feed 
 a hint (see Limitations). "No silent gap" holds while the connection is continuous. The drain
 reports every detected disconnect, and hides none.
 
-### Drain-on-read
+#### Drain-on-read
 
 `pull_changes` returns buffered records, and removes exactly the records it returned. So there is
 no cursor. Everything unretrieved is new, and the buffer is the position. `pull_changes` removes an
@@ -1558,12 +1628,14 @@ necessarily later than everything `mine` records. Consequences, accepted deliber
 - *Mid-turn gap.* The next drain returns the edits the user makes after a drain. The agent re-drains
   before a critical batch if it needs the freshest view.
 
-## Tool surface — `pull_changes`
+### Tool surface — `pull_changes`
+
+Serves intents 9, 11, 14 and 18.
 
 ```ts
 // params
 {
-  fileKey:    string,   // required (B3)
+  fileKey:    string,   // required (principle 3)
   limit?:     number,   // max ENTRIES this call returns; default DRAIN_LIMIT (100)
   detail?:    'folded' | 'runs',   // default 'folded'
   sessionId?: string,   // reserved, hook-injected — do not set
@@ -1587,7 +1659,7 @@ necessarily later than everything `mine` records. Consequences, accepted deliber
 }
 ```
 
-### Two tiers of detail
+#### Two tiers of detail
 
 `detail` decides only what crosses the wire. The buffer holds runs either way.
 
@@ -1615,7 +1687,7 @@ necessarily later than everything `mine` records. Consequences, accepted deliber
   did follow this session's. So the reading holds without the reader asking for the history.
 
 The design refuses `runs` as the default. The story is longer than the answer on every entry. A
-surface governed by **T4** must not charge every drain for the case the run model exists to answer.
+surface governed by **principle 7** must not charge every drain for the case the run model exists to answer.
 Making that case reachable is what the model is for, and the default stays the cheap question.
 
 Every mutation the drain returns is a change this session did not cause. The buffer subtracts its
@@ -1625,7 +1697,7 @@ The change record), so it may describe this session's own selection. A record ma
 `src: 'agent'`, meaning another session on this file caused it. Its absence means the user caused
 it, or that the change could not be attributed. The drain exposes nothing else about the other
 session. It reports *what changed and roughly by whom*, never a roster. The tool carries no opinion
-about what to do with a co-agent (**T6**).
+about what to do with a co-agent (**principle 9**).
 
 `mine` is the one thing the drain says about this session's own work. It is not an exception to the
 rule above. It names properties, never changes. A drained record still reports only what somebody
@@ -1636,17 +1708,17 @@ what it wrote. `mine` never adds an entry, so a node only this session touched s
 The wire-level masks (`by`, `rf`), the frame's `writers[]` table and the buffer's `WriterKey` do not
 appear here. They are transport between the Figma plugin and the buffer, spent at ingest. Session
 ids in the agent's context would cost tokens for an identifier the agent has nothing to do with
-(**T4**).
+(**principle 7**).
 
 `changes` is ordered. Node entries come in buffer-insertion order, then style entries, then the
 `page` slot, then the `select` slot. Within an entry, runs come oldest first. Entries count against
 `limit` in that order. So a truncated drain returns mutations first and context slots last. The
 slots are latest-wins and lose nothing by waiting.
 
-**Bounding (T10).** Three numbers do three different jobs and are decoupled:
+**Bounding (principle 13).** Three numbers do three different jobs and are decoupled:
 
 - **`limit`** is the entry bound. It caps how many ids one call puts in the agent's context. The
-  continuation handle is simply calling again, because consumption is the position. This is what T10
+  continuation handle is simply calling again, because consumption is the position. This is what principle 13
   asks for: resumable pieces, not one flood. It counts entries in both detail modes, so the bound
   stays comparable while a runs-mode entry is the larger one.
 - **`DRAIN_VALUE_BUDGET`** is the byte bound, and it exists because a values-carrying entry has a
@@ -1662,7 +1734,7 @@ slots are latest-wins and lose nothing by waiting.
   way round.
 - **`BUFFER_CAP`** is the memory bound, and it bounds runs, plus shadow entries. A run is the unit
   that costs memory, and a shadow is the unit that costs it invisibly. It destroys state
-  rather than paging it, so it can never be the T10 mechanism. The design chooses it as a multiple
+  rather than paging it, so it can never be the principle 13 mechanism. The design chooses it as a multiple
   of `limit`, large enough that ordinary editing never trips it. It degrades in three stages, and it
   spends order before it spends changes:
 
@@ -1702,7 +1774,7 @@ overran its limit by three records would otherwise return a map and no changes. 
 second call to learn anything at all. The first entries are real changes whatever their number. So
 truncation returns both: the records that fit, and a mechanical count of what did not fit.
 Mechanical is the operative word. `remaining` buckets by ancestor id and counts. It never says what
-the changes mean (**B1**). *"142 changes under `12:7`"* is a fact. *"the header was redesigned"* is
+the changes mean (**principle 1**). *"142 changes under `12:7`"* is a fact. *"the header was redesigned"* is
 an interpretation the change feed does not make.
 
 State survives truncation. Every drain reports `state`, and a broken state clears only on a drain
@@ -1713,7 +1785,7 @@ that leaves the buffer empty. A truncated drain can therefore never downgrade `g
 | `{changes, truncated, remaining?, state}` | a buffer exists for `fileKey` |
 | `{changes: [], truncated: false, state: 'no_baseline'}` | `fileKey` matches an available file but no buffer exists — the server has never watched it. The call does **not** create a buffer and does **not** join: a read must not have a join as a side effect, so this answer repeats until a real join opens a baseline. |
 | `INVALID_PARAM` | `fileKey` missing or empty, or `detail` outside its two values |
-| `WRONG_FILE` | no buffer exists for `fileKey` **and** no available file matches it — the ASK error, listing `available[]` (**B3**: never guess) |
+| `WRONG_FILE` | no buffer exists for `fileKey` **and** no available file matches it — the ASK error, listing `available[]` (**principle 3**: never guess) |
 
 `pull_changes` does NOT return `DISCONNECTED`, `INCOMPATIBLE`, or `TIMEOUT`, and it never
 auto-joins. It dispatches nothing to Figma. It drains the server's own memory. Routing it through
@@ -1728,8 +1800,8 @@ the command gate would be wrong three ways:
    ([[figma-bridge/docs/specs/connection-liveness|connection-liveness.md]]). Nothing is in flight, so
    there is no hang for it to shorten. Citing it would be describing a failure that cannot occur.
 
-Bypassing the liveness gate is not a **B3** exemption. B3's fail-loud-and-ask clause binds commands
-dispatched to a file. `pull_changes` dispatches none. It does carry one B3 obligation, which is
+Bypassing the liveness gate is not a **principle 3** exemption. Principle 3's fail-loud-and-ask clause binds commands
+dispatched to a file. `pull_changes` dispatches none. It does carry one principle 3 obligation, which is
 never to guess which file the agent meant. `WRONG_FILE` discharges that obligation.
 
 **Registration.** File-addressed tools reach `server.tool` only through `registerFileTool`, which is
@@ -1760,7 +1832,7 @@ wrapper does.
 
 - A **consumption verb**, not `get_*`. It mutates server state on read. The read is a queue pop, and
   it is not idempotent. A second immediate call returns an empty `ok`. So a `get_` prefix would
-  falsely imply an idempotent read (**D5**, T1).
+  falsely imply an idempotent read (**D5**, principle 4).
 - The envelope is `{changes, truncated, remaining?, state}`. That is the bounding contract (`limit` +
   `truncated`) with three deliberate differences. The payload is named `changes` because these are
   events, not results. There is no `cursor`, because a destructive drain has no position to resume
@@ -1770,17 +1842,19 @@ wrapper does.
   reads ([[figma-bridge/docs/specs/tool-surface|tool-surface.md]]).
 - It is a **non-facade meta-tool** and must not inflate the facade count.
 
-**Relationship to current-state reads (T1).** `select` / `page` records report events ("the user
+**Relationship to current-state reads (principle 4).** `select` / `page` records report events ("the user
 just changed selection/page"). That is a different concept from the current-state reads that return
 the selection or the page list. They coexist without violating "one concept, one name".
 
-## Count mirror
+### Count mirror
+
+Serves intents 13 and 16.
 
 The `UserPromptSubmit` hook runs in the Claude Code session as a separate process, and it cannot
 read the server's memory. The server therefore mirrors the count and the state to disk. It never
 mirrors the records.
 
-### Path and the shared sanitizer
+#### Path and the shared sanitizer
 
 ```
 $FIGMA_BRIDGE_CHANGES_DIR                            (default: ~/.figma-agent-bridge/changes)
@@ -1816,7 +1890,7 @@ export const sanitizeKey = (key: string): string =>
 - Both the server and the hook honour `$FIGMA_BRIDGE_CHANGES_DIR`. A hardcoded directory on one side
   of a two-process contract is a drift waiting to happen.
 
-### Record
+#### Record
 
 ```ts
 {
@@ -1849,7 +1923,7 @@ A missing file is not `0`. Three states are distinguishable, and all three are m
 | `{0, ok}` | baseline continuous, nothing pending | `pending_edits: 0` |
 | `{N, state}` | N distinct things changed; baseline good or broken | `pending_edits: N` (+ `pending_edits_state` when not `ok`) |
 
-### Write triggers
+#### Write triggers
 
 Writes are atomic (write `.tmp`, then rename). That is the same discipline the presence hook uses
 for its own state.
@@ -1865,7 +1939,7 @@ for its own state.
 
 The full log stays in memory. Only the count and state touch disk.
 
-### `sessionId` at write time
+#### `sessionId` at write time
 
 The server keys the count-file path on the Claude Code `session_id`. The identity `PreToolUse` hook
 injects that id into each MCP call's arguments. But a push carries no `sessionId`. A push is
@@ -1931,7 +2005,7 @@ file.
 On a route where the Claude Code plugin's hooks do not run, nothing is written and nothing is read.
 The feature is inert there rather than half-working.
 
-### Fallback — no `sessionId` (unattributed, never a silent never-on — T7)
+#### Fallback — no `sessionId` (unattributed, never a silent never-on — principle 10)
 
 The server keys this degrade on presence, not source. It writes the session-agnostic sentinel when
 it has never received a `sessionId`. Never receiving one is the observable signal that the injecting
@@ -1977,7 +2051,9 @@ Residuals, stated:
 - **A stray agent-supplied `sessionId` with the hook absent** routes writes to a file the hook never
   looks for. That is a benign misroute in the single-session model.
 
-## The presence block
+### The presence block
+
+Serves intents 4 and 13.
 
 Two fields per file, both owned in *definition* here and in *rendering* by
 [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]:
@@ -2018,7 +2094,7 @@ figma_bridge:
 - The block does not split the count by cause. One number, whether it is the user, another agent
   or both. The drain's `src` carries the distinction where there is room for it. Splitting it here
   would spend a field on every file every turn. That field would answer a question the agent asks
-  only on the turns it drains (**T4**). The decision the block drives is the same either way: drain,
+  only on the turns it drains (**principle 7**). The decision the block drives is the same either way: drain,
   or do not drain.
 - `pending_edits_state` carries the same vocabulary as the tool (`no_baseline` / `gap`), so the block
   and the drain envelope name a broken baseline identically.
@@ -2028,12 +2104,14 @@ figma_bridge:
 [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] owns when the block renders each field.
 That includes the fields under `recently_offline`, where a file's buffer outlives its connection. It
 also owns how the hook resolves count files it cannot open from inside its jq program. What the agent
-does about them is tool usage under **P1**. The design-loop skill states it
+does about them is tool usage under **principle 14**. The design-loop skill states it
 ([[figma-bridge/docs/specs/claude-plugin|claude-plugin.md]] §6.1). The design fact it rests on is
 the one this spec owns. The two broken states differ in what they oblige (see The two broken-baseline
 states). That is why they are not one value.
 
-## Integration with the component index
+### Integration with the component index
+
+Serves intent 15.
 
 Both subsystems consume `documentchange`. The server must mark the index stale only for
 component-relevant changes, or every keystroke re-projects it. The change feed needs all change
@@ -2056,7 +2134,9 @@ types. One frame serves both, and an explicit boolean discriminates them.
   it from a record's `type`. That is a different predicate. It would silently change which edits
   refresh the index. It would also move a type set component-index owns into the server.
 
-## Data flow
+### Data flow
+
+Serves intent 1.
 
 ```mermaid
 flowchart TB
@@ -2092,7 +2172,9 @@ flowchart TB
     BUF -->|folded or runs, values, truncated, remaining, state| Agent
 ```
 
-## Design constraints
+### Design constraints
+
+Serves intents 5 and 6.
 
 Figma Plugin API and architecture facts that shape this design:
 
@@ -2164,7 +2246,9 @@ Figma Plugin API and architecture facts that shape this design:
   socket, the channel and the register. So the UI iframe stamps the connection nonce and the
   addressable identity where it builds the frame.
 
-## Limitations (honesty — T7)
+### Limitations (honesty — principle 10)
+
+Serves intents 2 and 5.
 
 - **Best-effort, not exhaustive.** The relay silently drops frames over its rate limit. A `seq` gap
   converts a drop into a detected `gap`, but only once a later frame arrives on the same connection.
@@ -2205,7 +2289,7 @@ Figma Plugin API and architecture facts that shape this design:
   only overlapping closures. The loss is visible to a third session, or on the user's next distinct
   edit. Resolving it would need per-property causation. That needs a table from every tool's
   expression-object params to `NodeChangeProperty` names. It is the same mapping the design refuses
-  for the whole-record drop. Such a table is enormous and drift-prone. T8's grammar defeats it the
+  for the whole-record drop. Such a table is enormous and drift-prone. Principle 11's grammar defeats it the
   same way. So the honest statement is this. With N writers a cascade is attributable to the set of
   sessions whose closures contain the node, and no further. The design does keep the deliberate
   write. The server keeps a record that another session's `by` names whole (see Subtraction at
@@ -2302,3 +2386,22 @@ Figma Plugin API and architecture facts that shape this design:
   an auto-layout frame reorders a child and carries `parent` alongside the positional properties. No
   command dispatch causes that shape. Confidence in the masks is therefore transferable. Confidence
   in the handling of human event shapes is not.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `(cd packages/server && bun test test/change-feed/feed.test.ts -t 'ChangeFeed baseline lifecycle|ChangeFeed gap arms')` (intent 3).
+- [ ] `(cd packages/server && bun test test/change-feed/ingest.test.ts -t 'attachChangeFeed disconnect arms')` (intent 3).
+- [ ] `(cd packages/server && bun test test/change-feed/feed.test.ts -t 'BUFFER_CAP degrades in three stages')` (intent 3).
+- [ ] `(cd packages/server && bun test test/change-feed/subtract.test.ts test/change-feed/feed.test.ts -t 'resolveIngest|bitFor|ChangeFeed subtraction at ingest')` (intents 4 and 5).
+- [ ] `(cd packages/figma-plugin && bun test src/feed/write-scope.test.ts -t 'createWriteScope retention|createWriteScope per-writer generations')` (intents 6, 7 and 8).
+- [ ] `(cd packages/server && bun test test/change-feed/fold.test.ts -t 'foldEntry|renderRuns')` (intent 9).
+- [ ] `(cd packages/shared && bun test test/value-cap.test.ts)` (intent 10).
+- [ ] `(cd packages/figma-plugin && bun test src/feed/capture.test.ts -t captureValues)` (intent 10).
+- [ ] `(cd packages/server && bun test test/change-feed/feed.test.ts test/change-feed/fold.test.ts -t 'ChangeFeed truncation receipt|ChangeFeed drain budgets|hotspots')` (intent 11).
+- [ ] `(cd packages/figma-plugin && bun test src/feed/flusher.test.ts)` (intent 12).
+- [ ] `(cd packages/server && bun test test/change-feed/count-mirror.test.ts test/change-feed/count-mirror-wiring.test.ts)` (intents 13 and 16).
+- [ ] `(cd packages/server && bun test test/tools/pull-changes.test.ts)` (intent 14).
+- [ ] `(cd packages/figma-plugin && bun test src/feed/self-write-attributor.test.ts -t admitContext)` (intent 17).
+- [ ] `(cd packages/shared && bun test test/change-feed.test.ts)` (intents 4, 9 and 10).

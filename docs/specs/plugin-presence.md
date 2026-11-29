@@ -21,16 +21,52 @@ related:
 
 # Plugin Presence
 
-> This spec obeys [[figma-bridge/docs/principles|the principles]]. Like the Change Feed it spans
-> layers. The enriched **availability registry** is **bridge**: **B1** uniform transport, **B3**
-> per-file identity. The **plugin-layer** `UserPromptSubmit` hook injects the always-on status block.
-> The plugin layer holds the opinion (**P1**), "know the plugin/file state before you act". The "pull
-> before acting" directive stays in the figma skill (**P1**). The payload never carries it. Presence
-> is a **best-effort awareness hint**, never an authoritative guarantee (**T7**).
-> [[figma-bridge/docs/specs/overview|overview.md]] owns the availability registry itself. This spec
-> defines the presence enrichment and the injected block that consume it.
+## Requirements
 
-## Overview
+### Purpose
+This spec obeys [[figma-bridge/docs/principles|the principles]]. Like the Change Feed it spans
+layers. The enriched **availability registry** is **bridge**: **principle 1** uniform transport, **principle 3**
+per-file identity. The **plugin-layer** `UserPromptSubmit` hook injects the always-on status block.
+The plugin layer holds the opinion (**principle 14**), "know the plugin/file state before you act".
+[[figma-bridge/docs/specs/overview|overview.md]] owns the availability registry itself. This spec
+defines the presence enrichment and the injected block that consume it.
+
+### Intent
+1. At the start of each turn, a `UserPromptSubmit` hook must inject the YAML status block. It must
+   inject the block also when nothing changed and when no file is online.
+2. Presence must stay a best-effort hint. The loud failures `DISCONNECTED`, `INCOMPATIBLE` and
+   `WRONG_FILE` must remain the guards, and the block never replaces them.
+3. For each online file, the block must report its name, its `fileKey`, the version of its Figma
+   plugin, the current page of the user and the count of selected nodes.
+4. The block must never carry change records. `pull_changes` returns them.
+5. A file that went offline since the previous turn must appear in `recently_offline` for exactly
+   one turn, with its name and its pending-edit count.
+6. The baseline of the online files must outlive an update of the Claude Code plugin, so the hook
+   must never keep it inside the install directory of the Claude Code plugin.
+7. When the relay is unreachable, the block must report `relay: unreachable` with an empty
+   `online` list. It must omit `recently_offline` and keep the baseline unchanged.
+8. The hook and the server must resolve the same count-file path for each file and session: the
+   same `$FIGMA_BRIDGE_CHANGES_DIR` setting and the same sanitizer result.
+9. An unreadable or malformed count file or baseline must read as no signal. It must never stop
+   the hook.
+10. The relay must never infer presence from traffic. The Figma plugin must report `currentPage`
+    and `selected` about itself.
+11. A presence refresh must never change the connection-level fields (`epoch`, `connectedAt`,
+    `version`), so that navigation never breaks the Change Feed baseline.
+12. A clean close of the Figma plugin must remove the file from `/channels` before the next turn.
+13. `status()` must read the registry whether or not this server joined a file. Its reply must
+    keep "this server joined nothing" apart from "no file is open", and name a next step that
+    works.
+14. Presence must be global: `/channels` lists each file with a live Figma plugin, and the
+    registry is never keyed by session.
+15. The block must never report version skew. The loud `INCOMPATIBLE` failure reports it on first
+    use.
+
+## Design
+
+### Overview
+
+Serves intents 1 and 2.
 
 An agent perceives state only when it calls a tool. So between turns it is blind to the Figma plugin
 and the file. A file the user closed still looks addressable. A file on a skewed Figma plugin looks
@@ -48,14 +84,16 @@ The block combines two reads:
   counted against. Both values come from the Change Feed's on-disk count mirror
   ([[figma-bridge/docs/specs/change-feed|change-feed.md]]).
 
-Presence is a **hint, not a guarantee (T7).** The registry can briefly list a Figma plugin that
+Presence is a **hint, not a guarantee (principle 10).** The registry can briefly list a Figma plugin that
 crashed. The registry keeps that entry until the heartbeat reaps it. Presence is only as fresh as the
 last turn. The loud failures remain the ultimate guards. `DISCONNECTED` means no Figma plugin for
 this file. `INCOMPATIBLE` means version skew. `WRONG_FILE` means an unavailable target: ASK, never
-guess (**B3**). Presence makes those failures rare and lets the agent re-plan proactively. Presence
+guess (**principle 3**). Presence makes those failures rare and lets the agent re-plan proactively. Presence
 does not replace them.
 
-## Scope
+### Scope
+
+Serves intents 4 and 15.
 
 **Covers:** the presence fields on the availability registry, the `presence` and `leave` frames, and
 the `UserPromptSubmit` hook. It also covers the block's YAML contract and the `recently_offline`
@@ -82,15 +120,19 @@ clean close. The hook injects the always-on status block.
   `INCOMPATIBLE` failure reports an incompatible Figma plugin on first use, and no block field
   reports it.
 
-## Three-layer placement
+### Three-layer placement
+
+Serves intents 1 and 10.
 
 | Layer | Responsibility here |
 |---|---|
-| **Bridge** | The Figma plugin reports `currentPage` and `selected` about itself. The `register` frame carries the initial values. A dedicated `presence` frame refreshes them (**B1**). The relay stores both fields and parses no traffic. A clean-close `leave` frame removes the entry promptly. The bridge carries facts faithfully and interprets nothing. |
+| **Bridge** | The Figma plugin reports `currentPage` and `selected` about itself. The `register` frame carries the initial values. A dedicated `presence` frame refreshes them (**principle 1**). The relay stores both fields and parses no traffic. A clean-close `leave` frame removes the entry promptly. The bridge carries facts faithfully and interprets nothing. |
 | **Tool** | None new. The block reuses the relay's `GET /channels` and the Change Feed's count mirror. `status()` already reports the same availability on demand. |
-| **Plugin** | The `UserPromptSubmit` hook reads both sources and injects the always-on block. The opinion is that the agent should know the state of the Figma plugin and the file before it acts (**P1**). The figma skill that reads the block holds the "pull before acting" directive. The payload does not hold it. |
+| **Plugin** | The `UserPromptSubmit` hook reads both sources and injects the always-on block. The opinion is that the agent should know the state of the Figma plugin and the file before it acts (**principle 14**). The figma skill that reads the block holds the "pull before acting" directive. The payload does not hold it. |
 
-## The status block
+### The status block
+
+Serves intents 1, 3 and 5. The pending-edit fields serve docs/specs/change-feed.md intent 13.
 
 The hook writes one YAML document to stdout. Claude Code injects that text as turn-start context
 (`additionalContext`). The hook injects the block every turn. Presence is passive awareness the agent
@@ -121,7 +163,9 @@ figma_bridge:
       pending_edits: 5             # captured before it went offline; still drainable
 ```
 
-### Field sourcing
+#### Field sourcing
+
+Serves intents 3 and 5, and docs/specs/change-feed.md intent 13.
 
 | Field | Source | Kind |
 |---|---|---|
@@ -139,7 +183,7 @@ figma_bridge:
   survives a reconnect but not a Figma plugin reload, so an unsaved file's counts do not survive one.
 - `pending_edits` counts mutations only. It counts nodes and styles. It never counts a selection
   change or a page navigation. That matches the count mirror's own rule, so navigation alone never
-  inflates it (**T4/T7**). A `0` with no `pending_edits_state` means "no user edits". A `0` beside a
+  inflates it (**principles 7 and 10**). A `0` with no `pending_edits_state` means "no user edits". A `0` beside a
   `pending_edits_state` means the baseline is not trustworthy, not that nothing happened.
 - Three states, not two, and absent is not `0`. The count file carries a count and a baseline
   state ([[figma-bridge/docs/specs/change-feed|change-feed.md]]), and the block renders the same
@@ -154,7 +198,9 @@ figma_bridge:
 - The block never carries change records. `pending_edits: N` is a signal. The records come from
   the agent's own `pull_changes({fileKey})` call. See Two tiers.
 
-### Degraded and empty cases (T7)
+#### Degraded and empty cases (principle 10)
+
+Serves intents 1 and 7.
 
 - **Relay unreachable** (`curl` fails). The block renders `relay: unreachable` and `online: []`. It
   omits `recently_offline`. A transport blip is not a set of file closes, and a report that every
@@ -163,7 +209,9 @@ figma_bridge:
 - **Relay up, no Figma plugins.** The block renders `relay: connected` and `online: []`. The hook
   still injects the block. "nothing connected" is itself the passive awareness the agent needs.
 
-### Reading the count files
+#### Reading the count files
+
+Serves intents 8 and 9.
 
 The `/channels` payload does not carry the counts. The hook resolves them itself from the Change
 Feed's on-disk mirror. Both processes read the same setting, `$FIGMA_BRIDGE_CHANGES_DIR`. Its default
@@ -207,7 +255,9 @@ pre-pass sanitizes each listed file's address. It reads the count file for each 
 sentinel fallback above. It builds a `{key: {pendingCount, state}}` object. It passes that object
 into the jq program as an argument. The block's shape does not change. Only the build has two stages.
 
-## Presence enrichment — `current_page` and `selected`
+### Presence enrichment — `current_page` and `selected`
+
+Serves intent 3.
 
 [[figma-bridge/docs/specs/overview|overview.md]] owns `ChannelInfo`. The type gains two optional
 fields, so the block can answer "where is the user":
@@ -222,15 +272,17 @@ ChannelInfo = {
 
 `currentPage` is the page name. `selected` is a count. Both are deliberately shallow. The block is
 for awareness, and the agent reads detail with `list_pages` or `get_selection` when it needs it
-(**T4**). Both fields are optional. An older Figma plugin that does not report them omits the fields.
+(**principle 7**). Both fields are optional. An older Figma plugin that does not report them omits the fields.
 One enriched `ChannelInfo` serves both consumers at once, from one source: the hook's `/channels`
 read and `status().available[]`. One fact stays in one place.
 
-### Staying fresh — the plugin self-reports (B1)
+#### Staying fresh — the plugin self-reports (principle 1)
+
+Serves intents 10 and 11.
 
 The registry's invariant does not change. The registry holds the facts the Figma plugin reports about
 itself. The relay never infers presence from traffic. The relay is a faithful transport that
-interprets nothing (**B1**). The Figma plugin reports `currentPage` and `selected` about itself, the
+interprets nothing (**principle 1**). The Figma plugin reports `currentPage` and `selected` about itself, the
 same way it reports `fileName` and `version`:
 
 - **Initial values ride `register`.** On connect the `register` frame carries the opening
@@ -254,7 +306,9 @@ This is why the relay stays a dumb transport. The relay never reads a `document_
 harvest presence. Such a read would couple the transport to the Change Feed's record schema. The
 Figma plugin reports presence explicitly, and the relay only stores it.
 
-## Offline detection
+### Offline detection
+
+Serves intents 5, 6 and 12.
 
 [[figma-bridge/docs/specs/overview|overview.md]] owns the events that remove an entry from the
 availability registry. The events are a socket `close`, a missed heartbeat, and the clean-close
@@ -288,7 +342,9 @@ the one turn after it goes offline. It is a heads-up: "the file you were using i
 then omits it. Pure current-state (`online`) can't express a disappearance, so this single transition
 is worth keeping.
 
-## Two tiers — signals here, records in the feed (T1)
+### Two tiers — signals here, records in the feed (principle 4)
+
+Serves intent 4.
 
 Presence reports current state and signals. The Change Feed reports events and records. The block
 never blurs them:
@@ -304,10 +360,12 @@ The block cannot carry the records even in principle. The hook is a separate pro
 read the server's memory. Only the count reaches the count mirror. The same split applies to
 navigation. `current_page` and `selected` are state, and the block holds them. The `page` and
 `select` events are records, and `pull_changes` returns them. One such event is "switched to Icons".
-Current-state and events coexist under T1 without a naming collision. `pull_changes`'s `select` and
+Current-state and events coexist under principle 4 without a naming collision. `pull_changes`'s `select` and
 `page` records coexist with `get_selection` and `list_pages` in exactly the same way.
 
-## Relationship to `status()`
+### Relationship to `status()`
+
+Serves intent 13.
 
 `status()` and the block render the same availability data two ways. `status()` is the on-demand
 read, and the agent asks for it. The block is the passive turn-start injection, and the hook tells
@@ -320,14 +378,16 @@ different facts: this server joined nothing, and no file is open. The reply keep
 `status()` returns `{connected: false, joined: [], available: [...], nextStep}` in both cases.
 `available[]` comes from the registry. `nextStep` names the step that works. `nextStep` is
 `connect({fileKey})` when a channel is live. `nextStep` is `open the file and run the plugin` when
-the registry is genuinely empty. `status()` used to answer the bare word `disconnected` before it
-asked the registry. That happens on every session's first call. The relay held a live channel, and
-`connect({fileKey})` then succeeded instantly. The `figma-connection` skill maps a disconnected
-answer to close and reopen the Figma plugin, or restart the relay. The documented discovery path has to answer at exactly the moment discovery is the whole
-question. That path is this section, and the `fileKey` param of every file-addressed tool, which
+the registry is genuinely empty. A bare `disconnected` answer before the registry read is wrong.
+On the first call of a session the relay can hold a live channel that `connect({fileKey})` joins at
+once. The `figma-connection` skill maps a disconnected answer to a close and reopen of the Figma
+plugin, or to a relay restart. The documented discovery path has to answer at exactly the moment
+discovery is the whole question. That path is this section, and the `fileKey` param of every file-addressed tool, which
 reads "from status/connect available[]".
 
-## Relationship to the Change Feed
+### Relationship to the Change Feed
+
+Serves intent 4 and docs/specs/change-feed.md intent 13.
 
 The Change Feed owns the count mirror, the `pull_changes` drain, and the change records. The count
 mirror is the on-disk source of `pending_edits` and `pending_edits_state`. This spec owns the
@@ -341,7 +401,9 @@ condition has records to collect. The other has a baseline whose hole a re-read 
 `pull_changes` runs only on turns that have something to answer for. The always-on block is the price
 paid for constant presence awareness.
 
-## Data flow
+### Data flow
+
+Serves intents 1, 5 and 10.
 
 ```mermaid
 flowchart TB
@@ -374,7 +436,9 @@ flowchart TB
     Agent -->|pull_changes when pending or gap| CF
 ```
 
-## Design constraints
+### Design constraints
+
+Serves intents 4, 8, 10 and 14.
 
 These Figma and Claude Code facts shape this design:
 
@@ -406,7 +470,9 @@ These Figma and Claude Code facts shape this design:
   path: a crash, a tab close and a network drop. So the `leave` frame covers only clean closes, and
   the heartbeat is the backstop. Hence the honest stale window below.
 
-## Limitations (honesty — T7)
+### Limitations (honesty — principle 10)
+
+Serves intents 2 and 15.
 
 - **Best-effort, not authoritative.** A Figma plugin that crashed, or one whose tab closed, lingers in
   `online` until the heartbeat reaps it, within ~2 missed ticks.
@@ -421,3 +487,20 @@ These Figma and Claude Code facts shape this design:
 - `current_page` and `selected` are shallow and debounced. They report the page name and a
   selection count, coalesced over a short window. That is enough for "where is the user," not a live
   cursor. `list_pages` and `get_selection` return the detail.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `bun test test/presence-hook.test.ts -t 'formats online files|empty online'` (intents 1 and 3).
+- [ ] `bun test test/presence-hook.test.ts -t 'recently_offline'` (intent 5).
+- [ ] `bun test test/presence-hook.test.ts -t 'relay unreachable'` (intent 7).
+- [ ] `bun test test/presence-hook.test.ts -t 'parity|sanitized'` (intent 8).
+- [ ] `bun test test/presence-hook.test.ts -t 'no signal|self-heals'` (intent 9).
+- [ ] `(cd packages/relay && bun test test/relay.test.ts -t 'currentPage/selected|ignores presence')` (intents 3 and 10).
+- [ ] `(cd packages/relay && bun test test/relay.test.ts -t 'leave frame reaps')` (intent 12).
+- [ ] `(cd packages/shared && bun test test/channel-info.test.ts)` (intent 3).
+- [ ] `(cd packages/server && bun test test/tools/session.test.ts -t 'handleStatus')` (intent 13).
+- [ ] The hook keeps `last-online.json` under `$HOME/.figma-agent-bridge/hook/` or `PRESENCE_STATE_DIR`, never inside the install directory of the Claude Code plugin (intent 6).
+- [ ] The block holds no change record, and no line that reports a version skew (intents 4 and 15).
+- [ ] A presence frame changes `currentPage` and `selected` only. The `epoch`, `connectedAt` and `version` of the entry stay the same (intent 11).

@@ -20,18 +20,18 @@ related:
 > requirements input for the tool-surface design. It records what a user or an agent tries to do.
 > It records the **noob** way and the **pro** way to do it, per
 > [[figma-bridge/docs/reference/figma-professional-practice|professional practice]]. It records how
-> each task maps to the Figma Plugin API (T7 honesty). Every task here is achievable.
+> each task maps to the Figma Plugin API (principle 10 honesty). Every task here is achievable.
 > If the Figma Plugin API cannot do a task, the bridge cannot do it, so this doc excludes it.
 >
 > Real end-to-end jobs composed the tasks and tested the coverage. The jobs were a dashboard with
 > a design system, a publishable component library, and audit-and-normalize. The core is
-> composable. The plugin layer correctly owns the higher-order orchestration (P1). That
+> composable. The plugin layer correctly owns the higher-order orchestration (principle 14). That
 > orchestration covers planning, audit deltas and reports.
 
 ## How to read it
 
 - ✅ **full**: a real `figma.*` API does it → tool layer. (Name→id / alias resolution layered on top is still ✅.)
-- 🟡 **partial**: the API gives the data, but the agent or the plugin layer computes the verdict → the plugin layer (P1). The verdict covers audits, contrast, layout inference and orchestration.
+- 🟡 **partial**: the API gives the data, but the agent or the plugin layer computes the verdict → the plugin layer (principle 14). The verdict covers audits, contrast, layout inference and orchestration.
 - 🟠 **fallback**: only via an undocumented / feature-detected / awkward path → expose gated + degrade.
 
 ## Summary
@@ -43,7 +43,7 @@ This doc holds 89 tasks: 65 ✅ full · 21 🟡 partial · 3 🟠 fallback. Thes
 - Give a component an open slot for arbitrary content: `component.createSlot(childName); addComponentProperty(..., SLOT)` *(_feature-detect_)*
 - Expose a nested component's property on the parent: `instance.isExposedInstance / instance.exposedInstances (state only; no clean forward-property call)` *(_needs-agent-logic_)*
 
-## 🟡 Skill-layer (partial) — API gives data, the skill computes (P1)
+## 🟡 Skill-layer (partial) — API gives data, the skill computes (principle 14)
 - See everything about a node (human view): needs-agent-logic (shape/compact YAML + bound-vs-literal)
 - Read a node's exact values to modify and write back: needs-agent-logic (expression grammar round-trip, figma.mixed for ranges)
 - Understand a big frame without overflowing context: needs-agent-logic (no native depth cap, the agent walks levels & paginates)

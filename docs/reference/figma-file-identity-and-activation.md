@@ -99,11 +99,11 @@ still keep a **fallback identity** (fileName) for any context where `fileKey` is
 2. **Availability, not activation.** The design uses the relay **availability registry**
    (`{fileKey → {channel, fileName, connectedAt}}`). Register, close and heartbeat
    maintain it. The design also uses explicit `fileKey` targeting with a hard no-guess
-   failure. An unavailable target fails and asks (B3). There is no default, not even the
+   failure. An unavailable target fails and asks (principle 3). There is no default, not even the
    only open file. The design drops the passive focus hook. The design considered the
    "last-interacted"/most-recently-active heuristic and did NOT adopt it. It chose
-   availability over activity. A most-recently-active default is exactly the guess B3
-   forbids. Do not promise automatic frontmost detection (T7).
+   availability over activity. A most-recently-active default is exactly the guess principle 3
+   forbids. Do not promise automatic frontmost detection (principle 10).
 3. We must fix the **`fileName` timing bug** regardless. It is the fallback identity and
    the human-facing label in the registry.
 
@@ -147,7 +147,7 @@ high-confidence and unanimous across primary sources:
   Figma plugin. The design also relies on explicit `fileKey` targeting. We weighed a
   server-side last-interacted heuristic as a possible default and rejected it. That
   heuristic heartbeats a `selectionchange`/`documentchange` timestamp and reads "active"
-  as most-recently-active. B3 forbids any guessed default. So an unavailable or ambiguous
+  as most-recently-active. Principle 3 forbids any guessed default. So an unavailable or ambiguous
   target fails and asks rather than auto-selecting. (Recorded here as a
   considered-and-rejected option, not part of the shipped design.)
 
@@ -158,8 +158,8 @@ high-confidence and unanimous across primary sources:
 
 **Design implication:** activation cannot be auto-detected, so the design does not try.
 Use the relay availability set with explicit `fileKey` targeting. An unavailable or
-ambiguous target fails and asks (B3). There is no soft default, and no most-recently-active
-fallback. Do not promise passive or frontmost detection (T7).
+ambiguous target fails and asks (principle 3). There is no soft default, and no most-recently-active
+fallback. Do not promise passive or frontmost detection (principle 10).
 
 ## Evidence & method
 

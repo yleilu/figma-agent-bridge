@@ -164,32 +164,32 @@ One name per thing across the whole corpus.
 | The Figma plugin's UI JS context (the iframe that holds the React UI and the WebSocket) | **the Figma plugin's UI iframe** | `the plugin UI`, the UI realm, the iframe, the UI side | It sends the register frame and stamps `epoch`. When a doc discusses the two contexts as a pair, `realm` may name the concept ("the two realms"), but the thing is the UI iframe. |
 | The Figma plugin's main-thread JS context (`code.ts`, the Plugin API sandbox) | **the Figma plugin's sandbox** | the main thread, `the plugin sandbox`, the code side, the worker | It assigns parsed values and reads the document. It has no network. |
 | The Claude Code plugin | **the Claude Code plugin** | `plugin`, `the CC plugin`, the extension | Skills, agents and commands. |
-| The plugin layer (P1) | **the plugin layer** | `plugin`, the skill layer | It means the Claude Code plugin, never the Figma plugin. |
-| The bridge layer (B1) | **the bridge** | the pipe, the transport layer | The server transport, the relay and the Figma plugin. |
-| The tool layer (T1) | **the tool surface** | the API, the tool set, the interface | The agent-facing capability surface. It holds no opinions. |
+| The plugin layer (principle 14) | **the plugin layer** | `plugin`, the skill layer | It means the Claude Code plugin, never the Figma plugin. |
+| The bridge layer (principle 1) | **the bridge** | the pipe, the transport layer | The server transport, the relay and the Figma plugin. |
+| The tool layer (principle 4) | **the tool surface** | the API, the tool set, the interface | The agent-facing capability surface. It holds no opinions. |
 | The caller of the tools | **the agent** | the AI, the model, the assistant, the LLM | The MCP client that calls a tool. |
 | The person who uses the agent | **the user** | the customer, the client, the human, the end user | The person who installed the Claude Code plugin. |
 | The per-file event buffer | **the change feed** | the feed, the event log, the stream | Retention is keyed on commands. |
-| The relay routing unit | **the channel** | the room, the topic, the socket | One file, one channel (B3). |
-| One Figma file | **the file** | the doc, the canvas | Identified by `fileKey` (B3). The node tree inside it is the document. In prose about the bridge, the tool surface or the change feed, `the file` means one Figma file. Name a file on disk by its path, or write `a file on disk`. |
+| The relay routing unit | **the channel** | the room, the topic, the socket | One file, one channel (principle 3). |
+| One Figma file | **the file** | the doc, the canvas | Identified by `fileKey` (principle 3). The node tree inside it is the document. In prose about the bridge, the tool surface or the change feed, `the file` means one Figma file. Name a file on disk by its path, or write `a file on disk`. |
 | One markdown file in this repository | **the doc** | the document, the file, the page | `document` names the Figma node tree, never a markdown file. |
 | One Claude Code session | **the session** | the conversation, the chat, the run | Identified by `sessionId`. |
 | One git worktree | **the worktree** | the checkout, the workspace, the clone | A git worktree of this repository. |
 | The `dev` to `main` pull request | **the release pull request** | the release PR, the release MR | It carries the `release:*` label. The verb `pull` never applies to it. |
 
 Never write bare `plugin` in prose. Write `the Figma plugin` or `the Claude Code
-plugin`. Write `the plugin layer` for P1. A bare use inside a frozen region stays as
+plugin`. Write `the plugin layer` for principle 14. A bare use inside a frozen region stays as
 the source had it.
 
 ## House rules
 
 1. **Parentheticals.** A parenthetical that adds a fact becomes its own sentence. A
-   parenthetical that names a rule id or a spec stays. `(B2)` and `(§6.5)` are
+   parenthetical that names a rule id or a spec stays. `(principle 2)` and `(§6.5)` are
    examples of the second kind.
 2. **Em dashes in prose.** Change each em dash to a sentence break, a colon or a
    comma. An em dash inside a heading, a table cell or a frozen region stays.
 3. **Bold.** Remove bold from an ordinary word. Keep bold on a term at its definition.
-   Keep bold on a rule id such as B1, T7 or P1. The leading label of a list item counts
+   Keep bold on a rule id such as principle 1, principle 10 or principle 14. The leading label of a list item counts
    as a term at its definition. A numbered rule's label counts too. Keep both bold.
    Keep the italic `*Why:*` label.
 4. **`Why` rationales stay.** Rewrite every `*Why:*` paragraph in `principles.md`.

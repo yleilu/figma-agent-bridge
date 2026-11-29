@@ -8,31 +8,96 @@ tags:
   - distribution
   - release
 type: spec
+related:
+  - "[[figma-bridge/docs/principles]]"
+  - "[[figma-bridge/docs/specs/claude-plugin]]"
+  - "[[figma-bridge/docs/specs/version-handshake]]"
+  - "[[figma-bridge/docs/specs/overview]]"
+  - "[[figma-bridge/docs/live-verification]]"
+  - "[[figma-bridge/docs/deferred-capabilities]]"
 ---
 
 # Dev-Ops Workflow
 
-**What this governs:** how a change becomes a published, version-locked release across the
-project's user-facing products. It also governs the gates the change must pass on the way. It is the
-single source of truth for the distribution model, versioning, the verify gates, the release
-pipeline, and the git model.
+## Requirements
 
-**What it does not govern:** the creative inner loop (idea → brainstorm → spec → plan →
-implement). That loop is individual working process. Runtime observability of end-user installs is
-also out of scope.
+### Purpose
+This spec is the source of truth for how a change becomes a published, version-locked release of
+the user-facing products, and for the gates that the change passes on the way. It covers the
+distribution model, the versioning, the verify gates, the release pipeline and the git model. It
+does not cover the creative inner loop (idea, brainstorm, spec, plan, implement) or the runtime
+observability of end-user installs.
 
-**Governing documents:**
+### Intent
+1. Day-to-day work must progress with no cloud round-trip: the verify gate and a local install of
+   all three products must run on the developer's machine.
+2. Every route must run the server under the user's own Bun, the same runtime as development and
+   test. A route that needs no toolchain is a non-goal.
+3. The project must offer exactly three user install routes: R1 Claude Code plugin (the primary
+   route), R2 from source and R3 standalone MCP server. R1 is the only route that carries the
+   skills, the agents and the hooks, and no doc presents R3 as equal to R1.
+4. The fig-plugin must reach Figma only by manifest import in the Figma desktop app, with exactly
+   one Figma-leg option on each route. An organization-private publish and a Figma Community
+   publish are not offered.
+5. The local install script must report each live MCP server process that is older than the
+   bundle that it wrote, and it must never stop a process.
+6. In a dev checkout, the prefs instance must link to the shipped template, so that an edit of the
+   template is tested live. The link tool must never overwrite a copy that differs from the
+   template.
+7. A change must be green only when the headless gate passes: lint, type-check and the test suite,
+   run through the project toolchain. Cloud CI must run the gate on each push and each pull
+   request to the shared branches.
+8. The packed-tarball install assertion must gate each change and each release, from a clean
+   state, before the release publishes.
+9. After each release, the operator must check the published package in a real Claude Code host.
+   When that check fails, the operator must withdraw the version and repair forward with a new
+   patch release.
+10. A change to the Figma plugin must pass a live check against real Figma before it is green.
+11. `main` must be the default branch and the release branch. Only three writers change it: the
+    merge of a release pull request, the release commit and tag of the pipeline, and the hotfix
+    commit of the owner.
+12. The release pull request must merge with a true merge commit, never a squash or a rebase.
+    After each release, the pipeline must merge `main` back into `dev`.
+13. The owner may commit an urgent fix directly to `main` and release it by manual dispatch. That
+    fix must then be released promptly, and its back-merge into `dev` must be finished.
+14. The git history must show what happened, so that a reader can tell a release, a merge and an
+    ordinary change apart in the log.
+15. A release must be one version across all products: each version field must always equal the
+    version-of-record in the root manifest.
+16. The version of an ordinary release must come from the label of the release pull request:
+    `release:patch` when the release breaks nothing, `release:minor` when it breaks
+    compatibility, and `release:major` only to mark a milestone.
+17. An install must resolve the exact version that the marketplace entry on `main` names, and that
+    entry must move only when a release commit stamps it.
+18. A release must start only on the merge of a release pull request or on a manual dispatch with
+    an explicit version. Nothing is versioned, built or published by hand.
+19. A failure of the release pipeline must leave a valid state that a re-run or a manual dispatch
+    can finish. Git must never record a release that the registry does not hold.
+20. A release must publish exactly two artifacts: the plugin package to npm and the fig-plugin
+    archive to the GitHub release. The repository must hold no built output.
 
-- `docs/principles.md` (B2 wire-compat, T-series surface obligations).
+### Mandated mechanism
+- **MM1.** Only CI bumps the versions. No commit on any branch moves a version field in
+  `package.json`, `plugin/package.json`, `plugin/.claude-plugin/plugin.json` or
+  `.claude-plugin/marketplace.json`, except the release commit of the pipeline. A test may change
+  a version field in the working tree. The change stays uncommitted, and the test reverts it when
+  it ends — serves intents 15 and 16.
+
+## Design
+
+The governing documents of this spec:
+
+- `docs/principles.md` (principle 2 wire-compat, principles 4-13 surface obligations).
 - `docs/specs/claude-plugin.md` (the Claude Code plugin's package: what it holds and how it is
   delivered).
 - `docs/specs/version-handshake.md` (major.minor compatibility).
 - `docs/live-verification.md` (the live-plugin gate).
 - `docs/specs/overview.md` (connection lifecycle).
+- `docs/deferred-capabilities.md` (public Figma Community distribution).
 
----
+### 1. The hybrid model
 
-## 1. The hybrid model
+Serves intent 1.
 
 Development is local-first. GitHub is the integration and release hub, and a release publishes
 outward from it.
@@ -47,9 +112,9 @@ outward from it.
   cloud CI on every push and pull request to the shared branches. What protects a release is that
   the release pipeline runs the gate again, on the merged result, before it publishes (§7).
 
----
+### 2. Artifacts & topology
 
-## 2. Artifacts & topology
+Serves intents 3 and 15.
 
 Three user-facing products and one ops-deployed service are built from one repository. All of them
 carry the same version (§6).
@@ -95,11 +160,13 @@ flowchart LR
   SRV -. feedback .-> WK["Cloudflare Worker<br/>(ops-deployed)"]
 ```
 
----
+### 3. Distribution & install routes
 
-## 3. Distribution & install routes
+Serves intents 2, 3 and 4.
 
-### 3.1 One runtime (Bun) on every route
+#### 3.1 One runtime (Bun) on every route
+
+Serves intent 2.
 
 The server + relay run on Bun. Bun is the same runtime used in development and testing. There is
 therefore no dev/prod runtime divergence, and the test suite exercises the shipped runtime. Every
@@ -121,7 +188,9 @@ that server.
 
 On every route the server owns a loopback-bound relay (§2).
 
-### 3.2 Install routes at a glance
+#### 3.2 Install routes at a glance
+
+Serves intents 3 and 4.
 
 No single artifact is self-sufficient. Every working install needs three legs: the fig-plugin in
 Figma, the server + relay on the machine, and the agent-side package in the agent host. A **route**
@@ -143,7 +212,9 @@ assumed on all of them, and any per-route list reproduced elsewhere must carry i
 Two further routes exist for development only (§3.6). They are not user routes. §3.7 enumerates what
 the project deliberately does not offer, so the boundary is explicit.
 
-### 3.3 R1 · Claude Code plugin — the primary route
+#### 3.3 R1 · Claude Code plugin — the primary route
+
+Serves intent 3.
 
 **Audience.** Anyone driving Figma from Claude Code, on the CLI or on the desktop app's Code surface.
 
@@ -253,7 +324,9 @@ filesystem. A clean teardown is therefore three steps:
    so uninstalling the Claude Code plugin does not reclaim the directory.
    `docs/specs/claude-plugin.md` §5.1 names the location.
 
-### 3.4 R2 · Manual / from source
+#### 3.4 R2 · Manual / from source
+
+Serves intent 3.
 
 **Audience.** Contributors: anyone working on the project itself.
 
@@ -295,7 +368,9 @@ stored path, and that path now resolves to nothing (§3.8.1).
 This route never touches the published package. Nothing is downloaded from a registry, and the
 packaging model does not reach this route.
 
-### 3.5 R3 · Standalone MCP server
+#### 3.5 R3 · Standalone MCP server
+
+Serves intent 3.
 
 **Audience.** An MCP client that is not Claude Code. R3 also serves a Claude Code user who wants to
 register the server by hand instead of installing the Claude Code plugin.
@@ -342,7 +417,9 @@ package, and the user never placed it.
 **What it does not deliver.** The raw tool surface arrives with no skills, agents, or hooks. This
 spec documents it as such, and does not present it as equivalent to R1 (§3.9).
 
-### 3.6 Development-only routes
+#### 3.6 Development-only routes
+
+Serves intents 5 and 6.
 
 Not user-facing. They are named so they are not mistaken for install routes:
 
@@ -355,8 +432,7 @@ Not user-facing. They are named so they are not mistaken for install routes:
 **The install guard.** R4's script (`scripts/install-local.sh`) writes a fresh bundle and restarts
 nothing. A server process that started before the write therefore keeps serving the code it loaded.
 The protocol cannot see that process, because only CI moves the version and every dev build stamps
-the same one. Three incidents in two days came from that, and one of them flipped a QA category
-verdict. The script therefore ends by listing every live MCP server process older than the bundle it
+the same one. A stale process of that kind can change the result of a QA run. The script therefore ends by listing every live MCP server process older than the bundle it
 just wrote. It lists both families: an installed `bin/server.js` bundle and a
 `bun run packages/server` tree-runner. It reports PIDs, start times, and a one-line `kill` remedy.
 The script only reports. A second server may be deliberate, and a build script that killed processes
@@ -386,7 +462,9 @@ either scope. The guard names the differing files and the remedy: fold the wante
 template, then re-run. Plain `install:local` keeps its user-shaped behavior. It reports instead why
 a dev checkout should not take the figma-setup prefs path.
 
-### 3.7 Not offered
+#### 3.7 Not offered
+
+Serves intents 3 and 4.
 
 Enumerated so the boundary is explicit:
 
@@ -397,7 +475,9 @@ Enumerated so the boundary is explicit:
   organization. The same mechanism can refuse the repository route to managed users. That is why
   this spec names it here, and does not pass over it in silence.
 
-### 3.8 The Figma leg
+#### 3.8 The Figma leg
+
+Serves intent 4.
 
 The fig-plugin reaches Figma by manifest import on every route. Only the source of the manifest
 differs. Manifest import exists only in the Figma desktop app. That is why Figma desktop is a
@@ -437,7 +517,9 @@ the procedure once. The three options below say only where their manifest comes 
   See `docs/deferred-capabilities.md` (Distribution & publishing) for the path that would keep the
   file-key contract while self-generating its value.
 
-#### 3.8.1 Importing the fig-plugin
+##### 3.8.1 Importing the fig-plugin
+
+Serves intent 4.
 
 The import is the same on F1, F2, and F3. Only the manifest's location differs, and that is the one
 thing each option supplies. The procedure:
@@ -467,7 +549,9 @@ Three facts decide whether that sequence appears to work:
   over the same directory. Moving or removing the folder breaks the import instead. The user repairs
   that by re-importing from the new location, never by reinstalling the server leg.
 
-### 3.9 Cross-cutting facts
+#### 3.9 Cross-cutting facts
+
+Serves intent 3.
 
 - The desktop app and the CLI share one state for plugins. An install on one appears on the other,
   which is why R1's four entry surfaces (§3.3) are interchangeable.
@@ -488,7 +572,9 @@ Three facts decide whether that sequence appears to work:
 - Platform support is per-route, and R1's hook layer carries a constraint the tool surface does not.
   See §3.10.
 
-### 3.10 Platform & identity constraints
+#### 3.10 Platform & identity constraints
+
+Serves intents 3 and 15.
 
 - R1 supports macOS and Linux. The MCP tool surface itself is platform-neutral. The hook layer
   is what carries the constraint. The Claude Code plugin's five hooks are POSIX shell scripts that
@@ -503,21 +589,25 @@ Three facts decide whether that sequence appears to work:
   they come from the one release that stamps them all (§7). The runtime handshake (§6.2) adds the
   guarantee for the Figma leg, which no installer reaches.
 
----
+### 4. Verify gates
 
-## 4. Verify gates
+Serves intents 7, 8, 9 and 10.
 
 A change is **green** only when it passes the gate. The gate runs on two surfaces: locally on every
 change, and in the cloud on shared branches.
 
-### 4.1 The headless gate
+#### 4.1 The headless gate
+
+Serves intent 7.
 
 Lint, type-check, and the test suite must pass. The test suite drives a mock Figma plugin over the
 real relay. It therefore checks all transport and handler mechanics without a GUI. It runs through
 the project's own toolchain, never an external package resolver. Such a resolver downloads a
 different formatter and creates phantom lint failures.
 
-### 4.2 The install assertion
+#### 4.2 The install assertion
+
+Serves intents 8 and 9.
 
 A green test suite proves the code works. It says nothing about whether the product installs. The
 install assertion closes that gap. The check begins from a **clean state**: no marketplace entry, no
@@ -582,13 +672,17 @@ Neither form needs a GUI. Figma is not involved in either. What separates them i
 tarball form needs nothing but a runner, so it runs in cloud CI as readily as locally. The published
 form needs an authenticated agent host, so only a person ever runs it.
 
-### 4.3 The live-plugin gate
+#### 4.3 The live-plugin gate
+
+Serves intent 10.
 
 A change to the Figma plugin must be checked live against real Figma before it is green. The headless
 mock cannot exercise the Figma runtime. Apply ordering, strict validation, and connection lifecycle
 appear only live. This gate is manual and GUI-bound (see `docs/live-verification.md`).
 
-### 4.4 Cloud CI
+#### 4.4 Cloud CI
+
+Serves intents 7 and 8.
 
 The headless gate and the packed-tarball install assertion (§4.2) run in cloud CI on push and pull
 request. Those jobs are distinct from the release pipeline. The published form has no meaning there.
@@ -608,9 +702,9 @@ pipeline's gate before anything is published.
 The live-plugin gate cannot run in cloud CI. There is no GUI. It therefore stays a local step that a
 person runs, and it is never a cloud-CI job.
 
----
+### 5. Git model
 
-## 5. Git model
+Serves intents 11, 12, 13 and 14.
 
 - **Branches.** `dev` is the **integration branch**. `main` is the **release and versioning
   branch**. Feature branches merge into `dev`, and isolated work uses worktrees. `dev` carries no
@@ -702,11 +796,11 @@ person runs, and it is never a cloud-CI job.
   `dev` (§7). The pipeline writes to no other branch, and it authors no content beyond the release
   commit.
 
----
+### 6. Versioning
 
-## 6. Versioning
+#### 6.1 Single version-of-record
 
-### 6.1 Single version-of-record
+Serves intent 15.
 
 There is one authoritative version, and the repository's root manifest holds it. A release bumps that
 number. The release then stamps it into every artifact's own version field, so a release is a single
@@ -715,15 +809,19 @@ edited independently. A label on the release pull request decides which number e
 and the pipeline computes it (§6.5). Where there is no pull request to label, the operator gives the
 number explicitly on manual dispatch (§7).
 
-### 6.2 Semver & the handshake
+#### 6.2 Semver & the handshake
 
-Semantic versioning applies. Per principle **B2**, a breaking wire change bumps the minor.
+Serves intent 16. It applies principle 2 and `docs/specs/version-handshake.md`.
+
+Semantic versioning applies. Per **principle 2**, a breaking wire change bumps the minor.
 Patch differences are always compatible. That is why a breaking release carries the label
 `release:minor` and not `release:major` (§6.5). At connect time the Figma plugin and the server
 compare major.minor only (`docs/specs/version-handshake.md`). The handshake refuses a mismatch.
 Matched-build pairs always agree. They are the normal case, since all products ship together.
 
-### 6.3 Version lockstep
+#### 6.3 Version lockstep
+
+Serves intent 15.
 
 Every version field in the repository is always equal to every other. Each field is a rendering of
 the single version-of-record (§6.1), and one release stamps all of them together. The complete
@@ -752,7 +850,9 @@ the Claude Code plugin is therefore structurally impossible. Only the Figma leg 
 user imports it, and it is never silently updated. That drift is precisely what the connect-time
 handshake refuses (§6.2).
 
-### 6.4 Tags & install-time resolution
+#### 6.4 Tags & install-time resolution
+
+Serves intent 17.
 
 Every release is tagged `vX.Y.Z`, on the one commit that carries its stamped version files (§7). The
 marketplace entry names the exact package version, so an install resolves that version rather
@@ -773,7 +873,9 @@ resolves. Such a commit is a hotfix awaiting dispatch (§5), or a merge whose pi
 The entry still names the last released version. This is what obliges a hotfix to be released rather
 than merely committed.
 
-### 6.5 How the version is chosen
+#### 6.5 How the version is chosen
+
+Serves intent 16 and MM1.
 
 No version field is ever edited by hand. The pipeline is the only writer. It settles the number,
 then stamps it into every artifact (§6.1, §7). An ordinary release settles the number from a label on
@@ -800,21 +902,21 @@ banner. The change stays uncommitted, and the agent reverts it when the test end
 
 Every release pull request is expected to carry a label. The label is a statement, not a
 requirement. An unlabelled release still resolves to a patch, and the pipeline computes the same
-number either way.
+number either way. What differs is what a reviewer can read. `release:patch` says the
+compatibility question was asked and answered: this release breaks nothing. Silence answers
+nothing. An unlabelled release is indistinguishable from one nobody thought about, which is
+precisely the failure below. That is why the explicit patch label exists, and why it is preferred
+to the fallback.
 
 **Release-PR review checklist: the shipped spec snapshots.** The Claude Code plugin ships
 `plugin/skills/figma-design/references/grammar.md` as a self-contained copy of
 `docs/specs/expression-formats.md`. That spec does not ship. A release that changed the expression
-grammar must carry the matching snapshot update. The 2026-08-26 audit found the snapshot missing a
-shipped capability, gradient-stop bindings, one batch after it landed. Check that the pair moves
-together on every release pull request that touches the grammar. What differs is what a reviewer can
-read. `release:patch` says the compatibility question was asked and answered: this release breaks
-nothing. Silence answers nothing. An unlabelled release is indistinguishable from one nobody thought
-about, which is precisely the failure below. That is why the explicit patch label exists, and why it
-is preferred to the fallback.
+grammar must carry the matching snapshot update. A snapshot that lags its spec ships a skill that
+teaches an old grammar. Check that the pair moves together on every release pull request that
+touches the grammar.
 
 The labels are named for the number they move, not for the size of the change. Under
-principle **B2** those two things are not the same. B2 shifts this project's semver down one level. A
+**principle 2** those two things are not the same. Principle 2 shifts this project's semver down one level. A
 breaking change bumps the MINOR, and patch is reserved for non-breaking changes (§6.2). Ordinary
 semver instinct reads breaking → major, and minor → "a small change". That instinct is therefore
 wrong here, and wrong in both directions:
@@ -823,7 +925,7 @@ wrong here, and wrong in both directions:
   `release:patch`. Either way the release ships a breaking change as a patch. This is the dangerous
   mistake. Patch differences are declared always compatible, so the connect-time handshake accepts
   the mismatched pair (§6.2). That handshake compares major.minor only. The break then
-  appears as corrupted behaviour instead of a refused connection, which is the exact failure B2
+  appears as corrupted behaviour instead of a refused connection, which is the exact failure principle 2
   exists to prevent. A patch label asserts compatibility. It does not establish it, and a wrong one
   is as damaging as none.
 - Choosing `release:major` because the release breaks compatibility is wrong the other way.
@@ -851,9 +953,9 @@ and computes the same number. Re-labelling and re-running is therefore not the c
 like. The correction for a mislabelled release is manual dispatch with an explicit version (§7),
 which replaces this computation entirely.
 
----
+### 7. Release
 
-## 7. Release
+Serves intents 18, 19 and 20.
 
 An ordinary release is a pull request from `dev` into `main` (§5). Opening it proposes the release.
 Merging it cuts the release. Nothing is versioned, built, or published by hand. The pipeline computes
@@ -868,7 +970,7 @@ The operator's part is three acts:
 2. **Label it**: `release:patch` when the release breaks nothing, `release:minor` if it contains a
    breaking change, `release:major` for a milestone. One label, always present. An unlabelled PR
    still releases as a patch. But the label is what makes the version decision reviewable (§6.5).
-   Read §6.5 before labelling. Under B2 a breaking change bumps the minor. So the label is named for
+   Read §6.5 before labelling. Under principle 2 a breaking change bumps the minor. So the label is named for
    the number it moves, not for the size of the change. Ordinary semver instinct gets it wrong.
 3. **Merge it**, once the pull-request gate is green. The release pull request is a pull request
    like any other. §4.4's headless gate and packed-tarball install assertion therefore run on it before it
@@ -1060,9 +1162,9 @@ artifact only ever exists downstream of a release. What a release does need to p
 thing it ships installs. That proof is the install assertion (§4.2): the packed-tarball form as the
 release's last gate, and the operator's published-form check after it.
 
----
+### 8. Local install-and-test
 
-## 8. Local install-and-test
+Serves intents 1 and 8.
 
 The developer can build and install the whole triplet on their own machine, to exercise the real
 install routes (§3) before a release. This path builds all three products. It installs or refreshes
@@ -1071,14 +1173,19 @@ hooks. The path prepares the fig-plugin for import. It starts the server + relay
 round-trip. It is the local counterpart of the install assertion (§4.2). It also complements the fast
 per-change reload loop for the Figma plugin, used during development.
 
----
+## Acceptance criteria
 
-## See also
+Run each command from the repository root.
 
-- `docs/principles.md`: B2 (wire compatibility), T-series (surface obligations)
-- `docs/specs/claude-plugin.md`: the Claude Code plugin's package, its contents, its delivery, and
-  the fig-plugin payload
-- `docs/specs/version-handshake.md`: major.minor compatibility check
-- `docs/specs/overview.md`: connection lifecycle, per-file channels
-- `docs/live-verification.md`: the live-plugin gate
-- `docs/deferred-capabilities.md`: public Figma Community distribution (deferred)
+- [ ] `{ jq -r .version package.json plugin/package.json plugin/.claude-plugin/plugin.json; jq -r '.plugins[0].version, .plugins[0].source.version' .claude-plugin/marketplace.json; } | sort -u | wc -l` prints `1` (intent 15).
+- [ ] On a branch that is not a release, `git diff origin/dev...HEAD -- package.json plugin/package.json plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json | grep -E '^[+-] *"version"'` prints nothing (MM1).
+- [ ] For each release tag `vX.Y.Z`, `git diff-tree --no-commit-id --name-only -r 'vX.Y.Z^{commit}'` prints only the four stamped manifests (MM1, intent 20).
+- [ ] `git ls-files plugin/bin plugin/figma-plugin plugin/LICENSE packages/figma-plugin/dist` prints nothing (intent 20).
+- [ ] `gh release view vX.Y.Z --json assets -q '.assets[].name'` prints `figma-plugin.zip` (intent 20).
+- [ ] `grep -c -E '^  (push|pull_request):' .github/workflows/ci.yml` prints `2` (intent 7).
+- [ ] `grep -q 'bun run verify' .github/workflows/ci.yml && grep -q 'scripts/assert-install.sh' .github/workflows/ci.yml` exits 0 (intents 7 and 8).
+- [ ] `grep -q 'types: \[closed\]' .github/workflows/release.yml && grep -q 'workflow_dispatch:' .github/workflows/release.yml` exits 0 (intent 18).
+- [ ] `gh repo view --json defaultBranchRef -q .defaultBranchRef.name` prints `main` (intent 11).
+- [ ] `jq -r '.mcpServers[].command' plugin/.mcp.json` prints `bun` (intent 2).
+- [ ] `jq -r '.editorType[]' packages/figma-plugin/manifest.json` prints `figma` (intent 4).
+- [ ] With a server process that started before the run, `bun run install:local` prints the PID of that process and a `kill` command, and the process still runs after the script ends (intent 5).

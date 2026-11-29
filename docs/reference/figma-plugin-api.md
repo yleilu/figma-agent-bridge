@@ -15,9 +15,9 @@ related:
 # Figma Plugin API Reference
 
 > This doc obeys [[figma-bridge/docs/principles|the principles]]. This is the **physical
-> ceiling** the tool layer maps onto. By [[figma-bridge/docs/principles#T6 — Possible + useful, no opinions|T6]]
+> ceiling** the tool layer maps onto. By [[figma-bridge/docs/principles#9. Tool possible + useful, no opinions|principle 9]]
 > the tools aim to expose every distinct capability below. By
-> [[figma-bridge/docs/principles#T7 — Honest capability|T7]] every tool maps to a real API here.
+> [[figma-bridge/docs/principles#10. Tool honest capability|principle 10]] every tool maps to a real API here.
 
 The physical limitation: anything not in this file is not possible. This is the raw
 Figma Plugin API surface. The tool layer ([[figma-bridge/docs/specs/tool-surface]]) is a
@@ -30,7 +30,7 @@ something the API below allows, use the raw API. Mark it `FALLBACK → raw API`.
 the live `figma` global in the Figma plugin's sandbox on 2026-03-22. We checked that every
 entry exists at runtime. This doc marks `UNDOCUMENTED` every item that exists but is not
 in Figma's public docs. Treat them as feature-detect-only. Degrade gracefully per
-[[figma-bridge/docs/principles#T7 — Honest capability|T7]].
+[[figma-bridge/docs/principles#10. Tool honest capability|principle 10]].
 
 > Consolidated from two former sources: a curated method list and a runtime dump. We
 > removed both. One fact, one place.
@@ -213,7 +213,7 @@ or `node.fillStyleId = id`, `node.strokeStyleId = id`, `node.effectStyleId = id`
 | `figma.util.normalizeMarkdown(str)` | Markdown normalization |
 | `figma.loadFontAsync(fontName)` | Load a font before text edits |
 | `figma.listAvailableFontsAsync()` | Available fonts — fork/runtime-confirmed |
-| `figma.annotations.*` | `addAnnotationCategoryAsync`, `getAnnotationCategoriesAsync`, `getAnnotationCategoryByIdAsync`. Plus `node.annotations` (read/write) for per-node annotations, fork/runtime-confirmed (the working fork implements it). **⚠️ Dev Mode only:** annotations require `editorType==='dev'`. They are unavailable in the default Design editor, so `get_annotations`/`set_annotations` feature-detect (`'annotations' in node`) and **degrade with a warning** (T7). A Figma editor gate, not a tool gap. |
+| `figma.annotations.*` | `addAnnotationCategoryAsync`, `getAnnotationCategoriesAsync`, `getAnnotationCategoryByIdAsync`. Plus `node.annotations` (read/write) for per-node annotations, fork/runtime-confirmed (the working fork implements it). **⚠️ Dev Mode only:** annotations require `editorType==='dev'`. They are unavailable in the default Design editor, so `get_annotations`/`set_annotations` feature-detect (`'annotations' in node`) and **degrade with a warning** (principle 10). A Figma editor gate, not a tool gap. |
 
 Other global properties: `figma.currentUser`, `figma.activeUsers`, `figma.editorType`
 (`'figma' | 'figjam' | 'dev' | 'slides'`), `figma.apiVersion`, `figma.fileKey`,
@@ -239,7 +239,7 @@ state, so the tool layer must enforce order.
 | `layoutPositioning: ABSOLUTE` | Set **after** `appendChild` |
 | `loadFontAsync()` | Must resolve **before** setting any text property |
 | `component.createSlot()` | Takes **no argument**; creates a new empty SLOT node and **returns** it (auto-named "Slot"). Name the slot via the returned node's `.name`. No pre-existing child required. (live-verified 2026-07-17) |
-| FILL sizing inside a SLOT | A SLOT is an appendable frame-container, but it is **created without auto-layout**. So its **DIRECT** child cannot take `layoutSizing* = FILL` until the slot itself is given auto-layout. Figma refuses with *"FILL can only be set on children of auto-layout frames"*. **Deeper descendants are unaffected**: a child of that child fills normally, because its own parent is an ordinary frame. Give the slot auto-layout first and the direct child fills like any other. ⚠️ **Two different refusal messages, both genuine**. A bare (non-auto-layout) **plain FRAME** parent throws *"node must be an auto-layout frame or a child of an auto-layout frame"* for the same write. A **SLOT** parent throws the FILL wording above. They differ by parent context, not by version. (both live-captured 2026-08-11) The tool layer degrades rather than throws (T7) and reports either one wrapped as `sizing not applicable on this node (<TYPE>): <original error>`. |
+| FILL sizing inside a SLOT | A SLOT is an appendable frame-container, but it is **created without auto-layout**. So its **DIRECT** child cannot take `layoutSizing* = FILL` until the slot itself is given auto-layout. Figma refuses with *"FILL can only be set on children of auto-layout frames"*. **Deeper descendants are unaffected**: a child of that child fills normally, because its own parent is an ordinary frame. Give the slot auto-layout first and the direct child fills like any other. ⚠️ **Two different refusal messages, both genuine**. A bare (non-auto-layout) **plain FRAME** parent throws *"node must be an auto-layout frame or a child of an auto-layout frame"* for the same write. A **SLOT** parent throws the FILL wording above. They differ by parent context, not by version. (both live-captured 2026-08-11) The tool layer degrades rather than throws (principle 10) and reports either one wrapped as `sizing not applicable on this node (<TYPE>): <original error>`. |
 | `textAutoResize` | Set **before** `resize()` on TEXT nodes |
 | min / max clamps | Set `minWidth` / `maxWidth` / `minHeight` / `maxHeight` **after** `appendChild`. Figma accepts a clamp only on an auto-layout frame or on a **direct child** of one. It refuses anywhere else with *"in set_maxWidth: Can only set maxWidth on auto layout nodes and their children"*. A fresh node stays parented to the current page until the append. So a TEXT node that states `maxWidth` inside an auto-layout frame fails whenever the clamp is written before the append, although its END state is valid. (live-captured 2026-08-25, B59) |
 | A parent's FILL / HUG resize vs. its children's constraints | A resize re-anchors every child by that child's own constraints. So a parent must hold its **authored** size until its children are placed and carry their constraints. Setting a `FILL` axis resizes the node at once. Done on a parent before its children exist, the collapse re-anchors nothing. Each child keeps the position it was authored at inside a box that already moved. Live evidence: a `[296,140]` NONE-layout frame ended 174 wide, and its `MAX/MAX` child, authored at x=238, read back at 183. A faithful re-anchor across the whole 296→174 collapse puts it at 116. The child moved only with the part of the collapse that happened after it existed. (2026-08-25, B60) |
@@ -430,4 +430,4 @@ Captured 2026-03-22 from the live Figma plugin's sandbox.
 
 - **Total `figma.*` keys:** 109 (107 relevant, 2 irrelevant: `devResources`, `relatedLinks`). `getHTMLString` is relevant but untested. It exists, untested, so it counts toward the 107 relevant keys.
 - **Prototype property counts:** FrameNode 170 · TextNode 192 (80+ unique) · ComponentNode 185 (15 unique) · InstanceNode 184 (13 unique) · EllipseNode 113 (1: `arcData`) · LineNode 107 (0 unique) · VectorNode 116 (4: `vectorPaths`, `vectorNetwork`, `handleMirroring`, `setVectorNetworkAsync`) · PolygonNode 113 (1: `pointCount`) · StarNode 114 (2: `pointCount`, `innerRadius`) · SectionNode 73 (1: `sectionContentsHidden`).
-- **Undocumented APIs confirmed at runtime:** the `SLOT` component-property type works, but it is absent from Figma's public docs. Feature-detect and degrade per [[figma-bridge/docs/principles#T7 — Honest capability|T7]]. `component.createSlot()` / `SlotNode` are new in 1.130.0. The 1.130.0 typings carry them. The pinned 1.123.0 typings do not, but they are runtime-available. Feature-detect + cast, or bump the typings.
+- **Undocumented APIs confirmed at runtime:** the `SLOT` component-property type works, but it is absent from Figma's public docs. Feature-detect and degrade per [[figma-bridge/docs/principles#10. Tool honest capability|principle 10]]. `component.createSlot()` / `SlotNode` are new in 1.130.0. The 1.130.0 typings carry them. The pinned 1.123.0 typings do not, but they are runtime-available. Feature-detect + cast, or bump the typings.

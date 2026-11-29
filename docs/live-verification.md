@@ -88,7 +88,7 @@ flowchart TB
    to target a specific file. The call also accepts `fileName`. Choose the file
    from the `available[]` set the call returns. There is no single-plugin
    auto-discover and no channel id. With per-file channels, many Figma plugins
-   are connected at once. B3 forbids guessing which file. An unavailable
+   are connected at once. Principle 3 forbids guessing which file. An unavailable
    target or an ambiguous target returns the available list and asks you to
    choose.
 

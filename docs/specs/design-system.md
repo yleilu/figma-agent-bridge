@@ -16,14 +16,36 @@ related:
 
 # Plugin UI Design System
 
-> This spec is the single source of truth for how the Figma plugin's iframe UI looks. It covers
-> tokens, type, spacing, radius, motion, and interaction. A feature spec such as
-> [[figma-bridge/docs/specs/status-monitor|status-monitor.md]] describes *behaviour* and references
-> this doc for *style*. A feature spec does not restate a token value. **North star:** match native
-> Figma UI as closely as possible. The panel should read as part of Figma, not as a generic web
-> widget.
+## Requirements
 
-## Foundation
+### Purpose
+This spec is the single source of truth for how the iframe UI of the Figma plugin looks. It covers
+tokens, type, spacing, radius, motion and interaction.
+
+### Intent
+1. The UI of the Figma plugin must match native Figma UI as closely as possible, so that the panel
+   reads as part of Figma and not as a generic web widget.
+2. Every color of the UI must come from the `--figma-color-*` variables that Figma injects, so that
+   the UI follows a live change of the app theme, in light and in dark. The UI never hard-codes a
+   hex.
+3. A status dot must read as a saturated, distinguishable signal in both the light theme and the
+   dark theme.
+4. Panel motion must use exactly two named springs, defined in one place and never tuned per
+   component: one transition spring for each change of state, and one loop spring for each looping
+   indicator.
+5. The window frame must follow its content 1:1 and have no motion of its own, so that the frame
+   never lags its content.
+6. Panel motion must never bounce: each panel spring is clamped, so that it stops at its target and
+   never overshoots.
+
+## Design
+
+A feature spec such as [[figma-bridge/docs/specs/status-monitor|status-monitor.md]] describes
+*behaviour* and references this doc for *style*. A feature spec does not restate a token value.
+
+### Foundation
+
+Serves intent 2.
 
 - **Tailwind v4**, `@theme inline`. The Figma plugin's `index.css` bridges Figma's injected theme
   variables into Tailwind utilities. A component therefore uses a semantic utility, not a
@@ -33,7 +55,9 @@ related:
   `<html>`. Figma updates them live when the user flips the app theme. Everything below is
   token-driven, so light and dark are automatic. Never hard-code a hex.
 
-## Color tokens
+### Color tokens
+
+Serves intents 2 and 3.
 
 Use Figma's `--figma-color-*` variables through the `figma-*` Tailwind utilities. The core set:
 
@@ -53,10 +77,8 @@ convenience, not a gate.
 
 **Semantic status colors**, used by the status monitor's progress dot and elsewhere:
 
-The intent is that a status dot reads as a saturated, distinguishable signal.
-The intent holds in both the light theme and the dark theme. The token below is
-how the design reaches that intent now. The token is not the point in itself. See
-the override note.
+The tokens below are the means to intent 3. A token is not the point in itself. See the
+override note.
 
 | Meaning | Token |
 |---|---|
@@ -71,19 +93,20 @@ the override note.
 > value (ramp-500), which equals the `bg-*` value. Figma's own light theme defines
 > `icon-danger == bg-danger` (`#f24822`) and `!= text-danger`. The dark injection
 > collapses `icon` onto `text` (`#fca397`). The tokens as written above therefore
-> give grey status dots in the dark theme. That defeats the intent this section
-> exists to state.
+> give grey status dots in the dark theme. That defeats intent 3.
 >
 > So `packages/figma-plugin/src/index.css` aliases those three to `--figma-color-bg-*`.
 > That alias is correct in both themes. For danger it is light `#f24822` and dark
 > `#e03e1a`. Neutral, brand, component and selected icons are intentionally muted.
 > In both themes `icon == text` for them. Do not add them to the alias list.
 >
-> Fixed in `3a92db6`. Remove the aliases once Figma ships the documented icon
-> values. The token column above then becomes literally true again.
+> Remove the aliases once Figma ships the documented icon values. The token column
+> above then becomes literally true again.
 > Reference: https://developers.figma.com/docs/plugins/css-variables/
 
-## Typography
+### Typography
+
+Serves intent 1.
 
 - **Font:** Inter, with system fallback: `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
   sans-serif`. (Don't rely on Tailwind's default `font-sans`. It resolves to the wrong stack.)
@@ -97,7 +120,9 @@ the override note.
 - **Metadata:** 10px tertiary is allowed for *trailing metadata only*, such as a row's relative
   timestamp or a strip's page name. Never use it for a primary label or for body copy.
 
-## Spacing, size, radius
+### Spacing, size, radius
+
+Serves intent 1.
 
 - **Grid:** 4px base. Scale: 4 · 6 · 8 · 12 · 16 · 20 · 24. 8px is the default rhythm. Use 4px for a
   tight gap.
@@ -108,7 +133,9 @@ the override note.
   selection bar. A single `-border` bottom hairline separates it. It is square like a row. Panel
   padding applies horizontally. The strip carries no fill of its own beyond the panel background.
 
-## Interaction & row emphasis
+### Interaction & row emphasis
+
+Serves intent 1.
 
 Obey Figma's **layers-panel** interaction, not a card or pill style:
 
@@ -119,7 +146,9 @@ Obey Figma's **layers-panel** interaction, not a card or pill style:
 - Communicate hover, selected and focus purely through the background swap and the inset border.
   Never add elevation on hover.
 
-## Motion
+### Motion
+
+Serves intents 1, 4, 5 and 6.
 
 Motion is restrained, and it matches Figma's own chrome:
 
@@ -143,7 +172,9 @@ Motion is restrained, and it matches Figma's own chrome:
 - The few looping animations the UI uses stay subtle. They are a busy pulse, a loading or skeleton
   animation, and a "connecting" pulse. Their loops are ≤1.8s, and they are low-contrast.
 
-## Do / don't
+### Do / don't
+
+Serves intents 1, 2, 4 and 6.
 
 - **Do** drive every color from `--figma-color-*`. **Don't** hard-code a hex. It breaks live
   theming.
@@ -152,3 +183,16 @@ Motion is restrained, and it matches Figma's own chrome:
   seam.
 - **Do** use the named springs for panel motion. Keep them clamped. **Don't** hand-roll
   per-component tuning. Don't add visible bounce. Don't put elevation on hover.
+
+## Acceptance criteria
+
+Run each command from the repository root.
+
+- [ ] `grep -rnE '#[0-9a-fA-F]{6}\b' packages/figma-plugin/src --include='*.tsx'` prints nothing (intent 2).
+- [ ] `grep -c 'themeColors: true' packages/figma-plugin/src/code.ts` prints `1` or more (intent 2).
+- [ ] `grep -cE -- '--color-figma-icon-(danger|success|warning): var\(--figma-color-bg-' packages/figma-plugin/src/index.css` prints `3` (intent 3).
+- [ ] `grep -rnE '\b(font-medium|text-sm|text-xs)\b' packages/figma-plugin/src --include='*.tsx'` prints nothing (intent 1).
+- [ ] `grep -c 'SpringConfig = {' packages/figma-plugin/src/springs.ts` prints `2` (intent 4).
+- [ ] `grep -rnE '(tension|friction):' packages/figma-plugin/src --include='*.ts' --include='*.tsx' | grep -v 'springs.ts'` prints nothing (intent 4).
+- [ ] `grep -c 'useSpring' packages/figma-plugin/src/hooks/useWindowResize.ts` prints `0` (intent 5).
+- [ ] `grep -c '\.\.\.CLAMPED' packages/figma-plugin/src/springs.ts` prints `2`, the count of spring configs (intent 6).

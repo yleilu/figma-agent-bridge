@@ -15,12 +15,37 @@ related:
 
 # Branding — Mark, Assets & Naming
 
-> This spec obeys [[figma-bridge/docs/principles|the principles]]. It is the source of truth for
-> the brand mark and for the asset set that comes from the mark. It is also the source of truth
-> for the name the project carries on each surface. T1's "one canonical name" governs the
-> agent-facing tool surface. It does not govern a product name. The two never overlap.
+## Requirements
 
-## 1. The mark
+### Purpose
+This spec obeys [[figma-bridge/docs/principles|the principles]]. It is the source of truth for the
+brand mark, for the asset set that comes from the mark, and for the name that the project carries
+on each surface.
+
+### Intent
+1. The brand mark must be a bridge: one closed path in terracotta `#D97757`.
+2. The mark must be transparent by default, so that it shows correctly on a light surface and on a
+   dark surface. Only a square tile can carry a solid background.
+3. Each brand asset must come from one source file, so that no asset and no consumer can drift
+   from the mark.
+4. Each built asset must be in the repository, so that no consumer needs a build step to use the
+   mark.
+5. The generator must never write a transparent asset that still carries a white background. When
+   it cannot build a correct asset, it must fail and write no output.
+6. The mark must appear in the root README, in the README of the Claude Code plugin, and as the
+   icon of the published Figma plugin listing.
+7. The Figma plugin UI must never render the mark.
+8. Each component must carry its own display name: `Agent Bridge` for the Figma plugin and
+   `Figma Bridge` for the Claude Code plugin. In prose, the project is `Figma Agent Bridge`.
+9. A doc must name a component by the display name of that component, also when the doc belongs
+   to the other host.
+10. Each machine-read name must use the identifier `figma-agent-bridge`.
+
+## Design
+
+### 1. The mark
+
+Serves intents 1 and 2.
 
 The mark is a **bridge**. It is one closed path in terracotta `#D97757`.
 
@@ -32,7 +57,9 @@ The mark is a **bridge**. It is one closed path in terracotta `#D97757`.
 *Why:* the mark is seen on a dark surface as often as on a light one. Transparent is therefore the
 safe default. The tile is an explicit opt-in, so a white box never appears by accident.
 
-## 2. Assets
+### 2. Assets
+
+Serves intents 3, 4 and 5.
 
 `@figma-agent-bridge/branding` holds the mark. One source file is the input. `bun run generate`
 builds every other asset from that source file. Every built asset is committed, so nothing needs
@@ -57,12 +84,14 @@ A consumer reads geometry and colour from the built module. A consumer never rea
 or a restated hex. A hand edit of a built asset is a defect. Change the source file. Then build
 the assets again.
 
-## 3. Where the mark is used
+### 3. Where the mark is used
+
+Serves intents 6 and 7.
 
 - **README files.** The root README and the Claude Code plugin's README use the transparent mark.
-- **The Figma plugin listing.** The listing uses a 128×128 solid tile as the icon, once the Figma
-  plugin is published. The cover is optional. The Figma plugin manifest format has no icon field,
-  so the publish flow uploads the icon instead of building it.
+- **The Figma plugin listing.** The published listing uses a 128×128 solid tile as the icon. The
+  cover is optional. The Figma plugin manifest format has no icon field, so the publish flow
+  uploads the icon instead of building it.
 
 The Claude Code plugin manifest format and the marketplace manifest format have no icon field
 either. There the mark appears only in the README, and the display name (§4) carries the rest.
@@ -70,7 +99,12 @@ either. There the mark appears only in the README, and the display name (§4) ca
 The Figma plugin UI does not render the mark. Figma's own chrome already renders the Figma plugin
 icon and name directly above the iframe. A mark inside the UI would restate both one row below.
 
-## 4. Naming
+### 4. Naming
+
+Serves intents 8, 9 and 10.
+
+Principle 4's "one canonical name" governs the agent-facing tool surface. It does not govern a product name.
+The two never overlap.
 
 The project ships two components. One component goes into Figma. The other goes into Claude Code.
 Each name says what its component reaches from where the user stands. The project itself is neither
@@ -101,3 +135,16 @@ covers the MCP server key, the `@figma-agent-bridge/*` scope, and the repository
 name is also the MCP server name that prefixes every tool. The identifier already scopes
 every skill and agent in its address (`figma-agent-bridge:<slug>`). A slug therefore carries only
 its role.
+
+## Acceptance criteria
+
+Run each command from the repository root.
+
+- [ ] `(cd packages/branding && bun run generate) && git diff --exit-code -- packages/branding/assets packages/branding/src/logo.generated.ts` exits 0 (intents 3 and 4).
+- [ ] `! grep -q 'fill="white"' packages/branding/assets/logo.svg` exits 0 (intents 2 and 5).
+- [ ] A generator run on a source file with no white `<rect>` exits with a non-zero code and changes no file under `packages/branding/assets/` (intent 5).
+- [ ] `grep -q 'packages/branding/assets/logo' README.md && grep -q 'packages/branding/assets/logo' plugin/README.md` exits 0 (intent 6).
+- [ ] `grep -rq '@figma-agent-bridge/branding' packages/figma-plugin/src` exits 1 (intent 7).
+- [ ] `jq -r .name packages/figma-plugin/manifest.json` prints `Agent Bridge` (intent 8).
+- [ ] `jq -r .displayName plugin/.claude-plugin/plugin.json` prints `Figma Bridge` (intent 8).
+- [ ] `jq -r .name package.json plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json` prints `figma-agent-bridge` three times (intent 10).
