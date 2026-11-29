@@ -49,8 +49,8 @@ holds the value grammar.
 8. The Figma plugin must refuse a command whose `meta.fileKey` does not match `figma.fileKey`, so
    that a stale registry entry never lands a write in the wrong file.
 9. `close_plugin` must stay an internal relay command and never become an MCP tool.
-10. A write must return a plain serializable object or array, never a Figma node reference. A
-    non-fatal note must ride the optional `warning` field.
+10. A write returns a plain object or array, never a node reference. Non-fatal notes go in
+    `warnings[]`.
 11. `inspect` must be the only read that returns YAML. Each other read must return JSON.
 12. Every failure must carry a `code`, so that an agent can branch on it without first testing
     whether the field is there. The server must never report an unrecognised failure as
@@ -238,9 +238,13 @@ Serves intents 10 and 11.
 
 - **Writes** return `JSON.stringify(result, null, 2)` of a plain object (`{ id, name, type, … }`)
   or of an array. A write never returns a Figma node reference. A node-write returns at minimum
-  `{ id, name, type }` plus operation-salient fields. The reply also has an optional
-  `warning?: string` field. That field is the canonical channel for non-fatal notes, for example
-  `createSlot` unavailable or an auto-layout no-op.
+  `{ id, name, type }` plus operation-salient fields. The reply also has one structured
+  `warnings[]` list. That list is the canonical channel for non-fatal notes, for example
+  `createSlot` unavailable or an auto-layout no-op. Each degrade, no-op or stated value that did not
+  hold is one entry. The entries of the Figma plugin come first, then the entries of the server. A
+  write never appends loose `Warning:` prose after the JSON body.
+  [[figma-bridge/docs/specs/tool-surface|tool-surface.md]] defines the reply shape of each tool,
+  and which replies omit the key when nothing degraded.
 - **Reads** have exactly one YAML reader: **`inspect`**. Its whole job is a compact, scannable
   view of a tree for a human and an agent (principles 6 and 7).
   [[figma-bridge/docs/specs/expression-formats|expression-formats.md]] defines its atom and
@@ -336,6 +340,7 @@ Run each command from the repository root. Each command passes when it exits 0.
 - [ ] `(cd packages/figma-plugin && bun test src/file-channel.test.ts -t 'isTargetMismatch')` (intent 8).
 - [ ] `! grep -rq close_plugin packages/server/src`. No server source file names `close_plugin`, so no MCP tool carries it (intent 9).
 - [ ] A write reply is the `JSON.stringify` text of a plain object or an array. It never holds a Figma node reference (intent 10).
+- [ ] `(cd packages/server && bun test test/tools/warning-channel-guard.test.ts)`. A non-fatal note reaches the caller in the structured `warnings[]` list, never as loose `Warning:` prose (intent 10).
 - [ ] `inspect` returns YAML. Each other read returns JSON (intent 11).
 - [ ] `(cd packages/server && bun test test/tools/error-envelope-guard.test.ts test/errors.test.ts)` (intents 12 and 13).
 - [ ] `(cd packages/server && bun test test/figma-client.test.ts -t 'settles a pending command from a relay drop notice')` (intent 13).

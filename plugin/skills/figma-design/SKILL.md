@@ -154,10 +154,11 @@ feedback. There is no Send, no human gate, and nothing reaches GitHub. Do not bo
 
 - Update per unit of work, always, but not per tool call. Post a line the moment you
   begin a coherent step. Post a fresh line whenever the work materially shifts. Every
-  figma call already posts a busy skeleton by itself. That skeleton is the per-move
-  loader. So you do not narrate per call. You post at the step boundary. Each call then
-  holds that wordless skeleton until your next line. Never fall silent. Never skip a
-  step's line. A new step always gets a new line.
+  figma call already marks your row busy by itself. The busy dot is the per-move
+  loader. Before your first line, the row shows a wordless skeleton. After it, the row
+  keeps your last line while the dot pulses. So you do not narrate per call. You post at
+  the step boundary. A stale line stays on screen until your next line. Never fall
+  silent. Never skip a step's line. A new step always gets a new line.
 - Say the intent, not the mechanics. Write one present-tense line, the line a watching
   user would say: `Wiring the 4 stat cards`, never `calling set_instance ×4`. No tool
   names, node ids, or param dumps.

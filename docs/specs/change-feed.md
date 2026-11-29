@@ -2206,8 +2206,9 @@ Figma Plugin API and architecture facts that shape this design:
   handler time after the event that reported it. Both facts are why values and locators are
   best-effort and fail toward absence.
 - A removed node exposes no parent. That is the same fact that leaves `name` absent on a delete. So
-  a delete can never carry a locator. A deleted node's neighbourhood is knowable only if the Figma
-  plugin captured it before the delete.
+  a delete event carries no locator of its own. The record of a delete can still inherit a locator
+  from an earlier run of the same id in the buffer (see The locator). A deleted node's neighbourhood
+  is knowable only if the Figma plugin captured it before the delete.
 - Style changes are part of `documentchange` (STYLE_* subtypes). There is no separate `stylechange`
   listener. `documentchange` does not cover variable changes.
 - A style's identity is its KEY, not its id string. The id a command returns and the id the
@@ -2217,8 +2218,10 @@ Figma Plugin API and architecture facts that shape this design:
   are different nodes.
 - Inside an auto-layout frame a child cannot be freely positioned. A drag or an arrow key reorders
   it among its siblings. A user reorder therefore carries `parent` alongside the positional
-  properties. So `parent` is a cascade property. One record can carry a structural change and a
-  positional one together.
+  properties. `parent` is not a cascade property (`CASCADE_PROPS`, Plugin-side pipeline). So the
+  ingest subtraction removes the positional properties of a reorder and keeps `parent`. A user
+  reorder inside a reflow closure therefore survives as a structural change. One record can carry a
+  structural change and a positional one together.
 - Undo/redo restores the original id. `documentchange` may not fire reliably on undo/redo in
   some cases. That is a residual soft spot the re-read backstop covers.
 - **Nesting rule:** creating or deleting a parent fires one change for the top-level node only.

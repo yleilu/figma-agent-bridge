@@ -174,9 +174,10 @@ A row carries two signals that mean different things, so neither is overloaded o
 
   "Busy" is inferred from activity, and the agent never sets it. A warning the agent wants to raise
   goes in the text, not in the dot. The dot carries progress only: busy, ok or error.
-- **Text, or a skeleton.** The text is the one-line narrative from `report_status`. When a new action
-  begins before its narrative arrives, the text area renders a **3-dot skeleton** instead of a stale
-  line from the previous action. The skeleton is a loading placeholder.
+- **Text, or a skeleton.** The text is the one-line narrative from `report_status`. Before the first
+  narrative of the row arrives, the text area renders a **3-dot skeleton**. The skeleton is a loading
+  placeholder. After the first narrative, a new action keeps the last line on screen, and the dot
+  alone shows that the row is busy (see Store & flow).
 
 A **busy** row is emphasised, so a run of adjacent busy rows reads as one continuous band, not
 separate pills. The design system owns the exact treatment: a full-width, no-radius fill in Figma's
@@ -406,7 +407,7 @@ dot and the skeleton. The slow **presence** state has a timescale of minutes: mu
 ```mermaid
 stateDiagram-v2
     [*] --> Busy: first command (report_status → text · other tool → skeleton)
-    Busy --> Busy: report_status (text) / another tool (skeleton)
+    Busy --> Busy: report_status (text) / another tool (last text kept)
     Busy --> Idle: Stop hook / activity quiet
     Idle --> Busy: any command
     Busy --> [*]: SubagentStop / SessionEnd / TTL
@@ -416,8 +417,9 @@ stateDiagram-v2
 - **Activity (the dot, seconds):**
   - **Busy.** The dot is amber and pulses. A command is in flight or recent. That command is a
     `report_status` or any Figma tool call. The text renders the latest `report_status` narrative. It
-    renders a **skeleton** instead when the current action has not been narrated yet. The skeleton is
-    just Busy with no text, so the Busy transitions below cover it.
+    renders a **skeleton** instead only when the row has no narrative yet. A new action after the
+    first narrative keeps the last line, and the dot alone carries busy. The skeleton is just Busy
+    with no text, so the Busy transitions below cover it.
   - **Idle.** The dot is green (`ok`) or red (`error`), and static. There is no recent activity, or
     the turn ended (the `Stop` hook). The last `text` stays. A row that reaches idle with no
     narrative settles to a default line ("Done"), not a skeleton. A green row never renders a
@@ -454,10 +456,10 @@ injector and the `UserPromptSubmit` presence hook. The Claude Code plugin delive
 They reach the relay by an HTTP call, like the presence hook. They need no MCP server and no
 `fileKey`.
 
-No hook is needed for busy + skeleton. That signal is derived at the relay from the command stream it
-already forwards (§ Store & flow). It realises the intended per-tool "clear to loading" with no
-`PreToolUse` ping. It also avoids a second `PreToolUse` hook that races the identity injector on
-`updatedInput`.
+No hook is needed for busy + skeleton. The MCP server sends that frame for each Figma tool call that
+it handles, and the relay interprets no commands (§ Store & flow). The frame realises the intended
+per-tool "clear to loading" with no `PreToolUse` ping. It also avoids a second `PreToolUse` hook
+that races the identity injector on `updatedInput`.
 
 ### Wire additions
 
@@ -470,7 +472,7 @@ relay-level frames and endpoints, transport only, not Figma commands:
 
 | Frame / endpoint | Direction | Payload / effect |
 |---|---|---|
-| `agent-status` | relay → plugins (one channel) | the relay's updated record after a command (text set · text→skeleton · busy · settled) |
+| `agent-status` | relay → plugins (one channel) | the relay's updated record after a command (text set · busy with the last text kept, or a skeleton before the first narrative · settled) |
 | `status-sync` | plugin → relay (on register) | request the channel's current records; relay replies with the set |
 | `agent-status-remove` | relay → plugins | `{ sessionId, agentId? }` — remove matching rows |
 | `POST /agent-status/settle` | `Stop` hook → relay (HTTP) | `{ sessionId }` — busy → idle |
