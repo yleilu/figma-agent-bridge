@@ -40,7 +40,7 @@ export const handleUpdateNode = async (
     const warnings: string[] = []
     const spec = specToFigma(patch, warnings, nodeId)
     // A key the write face does not know is DROPPED, not applied — say so
-    // rather than reporting a success that moved nothing (T7).
+    // rather than reporting a success that moved nothing (principle 10).
     warnings.push(...unknownPatchKeyWarnings(patch, spec))
     // I67 — `children` is off the advertised patch shape, and the schema is
     // passthrough so a straggler reaches us instead of being stripped. It

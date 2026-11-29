@@ -15,94 +15,94 @@ related:
 
 # Modern Professional Figma Practice
 
-> Reference for principle **T9** (the tool surface makes this workflow effortless) and
-> for the **plugin/skill layer** (which *prefers* it, P1). Descriptive, not normative —
-> it records how professionals build in Figma so both layers can target it.
+> Reference for **principle 12** (the tool surface makes this workflow effortless) and
+> for the plugin layer, which prefers it (principle 14). This doc is descriptive, not normative.
+> It records how professionals build in Figma so both layers can target it.
 
 ## Why this matters
 
-An AI agent, left to its defaults, builds like **HTML**: plain frames pinned at absolute
-x/y, shapes copy-pasted per state, colors and sizes hard-coded as literals. A **modern
-professional Figma user builds the opposite way** — reusable, token-bound, rule-based
-structure. The gap between the two is the difference between output that *looks generated*
-and output that looks like real design work and survives editing, theming, and dev handoff.
+An AI agent, left to its defaults, builds like HTML. It pins plain frames at absolute
+x/y. It copy-pastes shapes per state. It hard-codes colors and sizes as literals. A modern
+professional Figma user builds the opposite way: reusable, token-bound, rule-based
+structure. The gap between the two is the difference in output. One output looks generated.
+The other looks like real design work, and it survives editing, theming, and dev handoff.
 
 The professional workflow rests on three pillars. For each: what pros do, the naive
-contrast, what the **tool layer must make effortless** (T9), and what the **skill layer
-should prefer** (P1).
+contrast, what the tool layer must make effortless (principle 12), and what the plugin layer
+should prefer (principle 14).
 
 ---
 
 ## 1. Auto-layout, not coordinates
 
-Pros treat **auto-layout as the default container** (Figma's Flexbox/Grid): a frame
-*declares* flow, padding, gap, alignment, and per-child sizing, and the layout solves
-itself. Absolute positioning ("Ignore auto layout" in UI3) is the **rare opt-out** for
-overlays/badges/floating elements — almost never used inside content.
+Pros treat auto-layout as the default container. Auto-layout is Figma's Flexbox/Grid. A
+frame declares flow, padding, gap, alignment, and per-child sizing. The layout solves
+itself. Absolute positioning ("Ignore auto layout" in UI3) is the rare opt-out for
+overlays/badges/floating elements. Pros almost never use it inside content.
 
 **Practices**
-- Wrap virtually every group (button, card, row, list, screen) in auto-layout; build by **nesting** auto-layout frames, each with its own rules.
-- **Per-axis sizing — Hug / Fill / Fixed** set independently for width and height (button hugs its label; input fills the row; card has fixed height). This replaces resize-constraint thinking and is *the* core responsive skill.
+- Wrap virtually every group (button, card, row, list, screen) in auto-layout. Build by nesting auto-layout frames. Each frame holds its own rules.
+- **Per-axis sizing, Hug / Fill / Fixed:** set width and height independently. A button hugs its label. An input fills the row. A card has a fixed height. This replaces resize-constraint thinking. It is the core responsive skill.
 - **Min/Max clamps** on Fill/Hug for fluid-but-bounded behavior (max line-length, min button width).
-- **Padding** uniform / per-axis / per-side; **gap** as a number or **Auto** (space-between).
-- **Alignment** on both axes (9-point); **Wrap** for reflowing card/chip grids.
+- **Padding** uniform / per-axis / per-side. **Gap** as a number or Auto (space-between).
+- **Alignment** on both axes (9-point). **Wrap** for reflowing card/chip grids.
 - **Absolute** only for overlays, positioned with constraints relative to parent (+ canvas stacking order).
 
 **Naive contrast:** pins everything at x/y and re-nudges on every content change → brittle, non-responsive, wrong CSS on handoff.
 
-**Tool must make effortless (T9):** set `layoutMode` (+ wrap) as the natural default for any container; per-axis `HUG|FILL|FIXED` + min/max; per-side padding + `gap`/`AUTO`; both alignment axes — all in one call; cheap nested-tree creation; an explicit per-child `ABSOLUTE` opt-out; and **discourage raw x/y on auto-layout children** (no-op + warn).
-**Skill prefers (P1):** reach for auto-layout first; use absolute only for true overlays.
+Tool must make effortless (principle 12): set `layoutMode` (+ wrap) as the natural default for any container. Set per-axis `HUG|FILL|FIXED` + min/max. Set per-side padding + `gap`/`AUTO`. Set both alignment axes. Take all of these in one call. Create a nested tree cheaply. Give an explicit per-child `ABSOLUTE` opt-out. Discourage raw x/y on auto-layout children. Use a no-op and a warning.
+Plugin layer prefers (principle 14): use auto-layout first. Use absolute only for true overlays.
 
 ---
 
 ## 2. Compose from components (variants + properties)
 
-Pros build from **reusable components** — a main component is the single source of truth,
-instances inherit, one edit propagates. Variation is encoded as **properties**, not
+Pros build from reusable components. A main component is the single source of truth.
+Instances inherit, and one edit propagates. Pros encode variation as properties, not
 duplicated layouts.
 
 **Practices**
-- **Compose, never redraw** — place instances; never copy-paste raw shapes (that breaks inheritance and causes drift).
-- **One named property per axis of change** — `Type`, `Size`, `State` as separate variant properties, never a combined `Style=PrimaryLarge`; orthogonal props mix-and-match and read like real code.
-- **Variants for states/types; component properties for the rest** — **boolean** (toggle layer visibility), **text** (editable strings), **instance-swap** (swappable nested component) express variation *without* multiplying variants.
-- **Avoid variant explosion** (size×type×state×icon) via nested instances + instance-swap, or a hidden **base component** all variants reference.
-- **Expose nested properties** to the parent so a consumer configures everything from one instance.
+- **Compose, never redraw:** place instances. Never copy-paste raw shapes. A copy-paste breaks inheritance and causes drift.
+- **One named property per axis of change:** `Type`, `Size` and `State` as separate variant properties, never a combined `Style=PrimaryLarge`. Orthogonal props mix-and-match and read like real code.
+- **Variants for states/types, component properties for the rest.** **Boolean** (toggle layer visibility), **text** (editable strings) and **instance-swap** (swappable nested component) express variation without multiplying variants.
+- Avoid variant explosion (size×type×state×icon) via nested instances + instance-swap, or a hidden base component all variants reference.
+- Expose nested properties to the parent so a consumer configures everything from one instance.
 - **Slots** (GA, with min/max + restrictions) for open/freeform content areas (card/modal body) where instance-swap is too rigid.
-- **Set instance props without detaching** — flip a boolean, switch a variant, edit text, swap a nested instance; overrides survive variant switching.
-- **Naming/organization** — slash hierarchy (`Button/Primary`) for Asset-panel folders; meaningful variant values; component descriptions; publish to a **team library**.
+- **Set instance props without detaching:** flip a boolean, switch a variant, edit text, swap a nested instance. Overrides survive variant switching.
+- **Naming/organization:** use a slash hierarchy (`Button/Primary`) for Asset-panel folders. Use meaningful variant values. Write component descriptions. Publish to a team library.
 
 **Naive contrast:** duplicates whole layouts per state, detaches to edit → unmaintainable, no shared library.
 
-**Tool must make effortless (T9):** create-component + combine-as-variants as single calls; add/edit all four property types (variant/boolean/text/instance-swap) incl. defaults & preferred values; **set instance properties without detaching** (the most common authoring action); expose nested props to parent; easy base/nested composition; full slot lifecycle (define + guardrails + fill, graceful fallback); reads that surface variant props, component props, and current overrides; warn on variant-permutation explosion.
-**Skill prefers (P1):** componentize repeated UI; choose variant vs property vs slot by intent; keep one property per axis.
+Tool must make effortless (principle 12): create-component and combine-as-variants as single calls. Add or edit all four property types (variant/boolean/text/instance-swap), including defaults and preferred values. Set instance properties without detaching. This is the most common authoring action. Expose nested props to the parent. Make base/nested composition easy. Cover the full slot lifecycle: define, guardrails and fill, with graceful fallback. Give reads that report variant props, component props, and current overrides. Warn on variant-permutation explosion.
+Plugin layer prefers (principle 14): componentize repeated UI. Choose variant vs property vs slot by intent. Keep one property per axis.
 
 ---
 
 ## 3. Bind to tokens, not literals
 
-Pros treat values as **named decisions**. They build a layered token system with **Figma
-Variables** (Color/Number/String/Boolean — aliasing, modes, scopes, code-syntax) plus
-**Styles** where variables can't reach (composite effects, gradients, text/grid).
+Pros treat values as named decisions. They build a layered token system with **Figma
+Variables** (Color/Number/String/Boolean: aliasing, modes, scopes, code-syntax). They also
+use **Styles** where variables can't reach (composite effects, gradients, text/grid).
 
 **Practices**
-- **Three tiers in separate collections:** **Primitives** (raw palette/scale, never applied, hidden from publishing) → **Semantic/alias** (role-named: `text-secondary`, `surface-brand`, `gap-section`; holds the **modes**) → optional **Component** tokens. Each tier aliases the one below.
-- **Bind designs to semantic tokens only** — never primitives or raw values; a rebrand/theme becomes a value reassignment, not a redesign.
+- **Three tiers in separate collections:** **Primitives** → **Semantic/alias** → optional **Component** tokens. Primitives hold the raw palette and scale. They are never applied, and they stay hidden from publishing. Semantic/alias tokens are role-named (`text-secondary`, `surface-brand`, `gap-section`), and they hold the modes. Each tier aliases the one below.
+- **Bind designs to semantic tokens only:** never primitives or raw values. A rebrand/theme becomes a value reassignment, not a redesign.
 - **Modes** (light/dark, density, brand) are parallel value sets of the same token names, applied at frame level.
-- **Name by role, not appearance** (`text-secondary`, not `gray-text`).
-- **Bind layout numbers too** — padding, gap, radius, stroke, sizing bind to a **Number** spacing scale, not just colors.
+- Name by role, not appearance (`text-secondary`, not `gray-text`).
+- **Bind layout numbers too:** padding, gap, radius, stroke and sizing bind to a Number spacing scale, not just colors.
 - **Scopes** restrict where a token appears (a gap token won't show in corner-radius).
-- **Styles** for composite effects / gradients / type / grid; **Variables** for everything tokenizable. Plan for **code export** (DTCG / Tokens Studio) so engineering shares the names.
+- **Styles** for composite effects / gradients / type / grid. **Variables** for everything tokenizable. Plan for code export (DTCG / Tokens Studio) so engineering shares the names.
 
 **Naive contrast:** hard-codes hex/px on each node, names by hue, duplicates files for dark mode → drift no theme switch can fix.
 
-**Tool must make effortless (T9):** create variables/collections/modes as first-class ops; **set any property by variable binding (by name/id), with raw literals the exception**; aliasing in one op; per-mode value setting atomically; scope at creation; reads that report bound-vs-hardcoded and the token/tier; discovery of existing collections/modes/tokens (reuse, don't duplicate); bulk re-binding for normalization; clear variable-vs-style routing.
-**Skill prefers (P1):** bind to semantic tokens; create/reuse a token system; never hard-code values; tokenize spacing & type, not just color.
+Tool must make effortless (principle 12): create variables, collections and modes as first-class ops. Set any property by variable binding (by name/id). Keep raw literals the exception. Alias in one op. Set per-mode values atomically. Scope a variable at creation. Give reads that report bound-vs-hardcoded and the token/tier. Discover existing collections, modes and tokens. Reuse them, and do not duplicate them. Re-bind in bulk for normalization. Make the variable-vs-style routing clear.
+Plugin layer prefers (principle 14): bind to semantic tokens. Build or reuse a token system. Never hard-code values. Tokenize spacing and type, not just color.
 
 ---
 
 ## Sources
 
-Figma Learn — *Guide to auto layout* and *Auto-layout fundamentals*; *Component properties* /
-*Create and use variants* / *Slots*; *Variables* and *Modes* guides. Design-system practice
-2024–2026 (three-tier token architecture; one-property-per-axis; auto-layout-first). Captured
+Figma Learn: *Guide to auto layout* and *Auto-layout fundamentals*. *Component properties* /
+*Create and use variants* / *Slots*. *Variables* and *Modes* guides. Design-system practice
+2024–2026 (three-tier token architecture, one-property-per-axis, auto-layout-first). Captured
 2026-06-23 via web research.

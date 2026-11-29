@@ -25,7 +25,7 @@
 //      bound fields but only 8 distinct tokens — 1 ms batched, 26 ms naive);
 //   3. walk the EXPORTED tree and merge each patch in by id.
 //
-// BOUNDED BY DEPTH (T10): enrichment stops where the read stops. Anything past
+// BOUNDED BY DEPTH (principle 13): enrichment stops where the read stops. Anything past
 // the requested depth collapses to an id-stub server-side, so paying for it
 // would buy nothing. `depth: -1` means every level, which is what the caller
 // asked for.
@@ -42,7 +42,7 @@
 // export) stays right. The two sides are paired STRUCTURALLY instead — see
 // canonical-ids.ts — and the patch is keyed by the id the export gives.
 //
-// DEGRADES PER NODE (T7): every step of this walk is a property read on a live
+// DEGRADES PER NODE (principle 10): every step of this walk is a property read on a live
 // node, and a node can refuse — a handle whose address was composed from a
 // stale id throws on EVERY read of it ("The node … with id 'I…;…' does not
 // exist"). Unguarded, one such node inside a subtree took the whole read down:
@@ -68,7 +68,7 @@
 //                    it (`slicedReadMessage`).
 //   no style NAME  — the node states a styleId and the resolver cannot name it,
 //                    so no wrapper can be rendered (`unnamedStyleMessage`).
-//                    Only when the resolver EXISTS: a runtime without one (T7)
+//                    Only when the resolver EXISTS: a runtime without one (principle 10)
 //                    names no style at all, and a declaration on every styled
 //                    node is noise, not attribution.
 //
@@ -116,7 +116,7 @@ export type Patch = Record<string, unknown>
 /**
  * The two globals this needs, injected.
  *
- * Each resolver is OPTIONAL because both are feature-detected (T7): a Figma
+ * Each resolver is OPTIONAL because both are feature-detected (principle 10): a Figma
  * runtime without `getStyleByIdAsync` omits that half and the read continues,
  * rather than throwing and losing the node.
  */
@@ -292,7 +292,7 @@ const vectorPatch = (
   // Per-point detail lives on the NETWORK, which vectorPaths cannot express —
   // without it a hand-drawn shape reads back with sharp corners the file does
   // not have, and an arrow reads back blunt. Only the few properties are sent,
-  // sparsely; the network itself is unbounded and stays put (T10).
+  // sparsely; the network itself is unbounded and stays put (principle 13).
   if (!('vectorNetwork' in node)) return
   const network = node.vectorNetwork as Parameters<
     typeof cornersFromNetwork
@@ -356,7 +356,7 @@ const runsPatch = (node: LiveNode, patch: Patch): void => {
   patch.runs = projected.runs
   if (projected.omitted > 0) {
     // The reader turns this into a warning. Truncating a read without saying
-    // so is the one thing a bounded read must not do (T10/T7).
+    // so is the one thing a bounded read must not do (principles 13 and 10).
     patch.runsOmitted = projected.omitted
   }
 }
@@ -445,7 +445,7 @@ export const syncPatch = (
     //
     // Uniform sides are deliberately NOT patched: `strokeWeight` already says it,
     // the read face emits the plain number as the canonical form, and four extra
-    // numbers on every stroked node in a large read is the T4 cost this module
+    // numbers on every stroked node in a large read is the principle 7 cost this module
     // stays clear of. (These are plain numbers — never `figma.mixed` — so no
     // Symbol can reach the wire through them.)
     if ('strokeTopWeight' in node) {
@@ -475,7 +475,7 @@ export const syncPatch = (
     // reliably carry them, and the live node is the value the write just set.
     //
     // Only a NUMBER travels. Figma reports an absent clamp as `null`, and four
-    // null keys on every frame of a big read buy nothing (T4) — the absence
+    // null keys on every frame of a big read buy nothing (principle 7) — the absence
     // already says "no floor".
     for (const field of MIN_MAX_FIELDS) {
       if (
@@ -693,7 +693,7 @@ type Pending = {
 }
 
 /**
- * One node's synchronous collection — guarded PER NODE (T7).
+ * One node's synchronous collection — guarded PER NODE (principle 10).
  *
  * The guard is here and not around the walk on purpose: `syncPatch`,
  * `styleIdsOf` and `variableIdsOf` are all plain property reads, and a node
@@ -875,7 +875,7 @@ export const collectPatches = async (
     // a literal that reads as an unstyled node. A failure already named on
     // this node is more specific and is never overwritten.
     //
-    // Only when the runtime HAS the resolver. An absent one (T7) names no
+    // Only when the runtime HAS the resolver. An absent one (principle 10) names no
     // style anywhere, so the loss is uniform across the read and there is
     // nothing per node to attribute — the flood would drown the real signal,
     // which is one node degrading where its siblings did not.
@@ -1000,7 +1000,7 @@ export const enrichDocument = async (
   } catch (err) {
     // B88 — THE ENRICHMENT IS AN ADDITION TO A DOCUMENT, SO ITS FAILURE MAY
     // COST THE ADDITIONS AND MUST NEVER COST THE DOCUMENT. Every node's own
-    // collection is already guarded (T7); what is guarded here is the pass
+    // collection is already guarded (principle 10); what is guarded here is the pass
     // itself, against a throw from inside a Figma API this walk calls that no
     // per-node guard is in front of.
     //

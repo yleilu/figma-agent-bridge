@@ -364,7 +364,7 @@ if (process.argv.includes('--relay')) {
     () => handleGithubAuthPoll(),
   )
 
-  // --- File-addressed tools (B3) ---------------------------------------------
+  // --- File-addressed tools (principle 3) ---------------------------------------------
   // Every tool below is registered through registerFileTool (via the `fileTool`
   // binding above): the wrapper reads `fileKey` from the validated params, gates
   // via requireFile, opens the change-feed baseline on a join, and hands the

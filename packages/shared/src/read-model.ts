@@ -103,7 +103,7 @@ export const treeReadParamsSchema = z.object({
   match: matchSchema.optional(),
 })
 
-// Params for the FIDELITY-FIRST tree readers (`get_node` / `get_nodes`, D1/T2).
+// Params for the FIDELITY-FIRST tree readers (`get_node` / `get_nodes`, D1/principle 5).
 // A REDUCED tree-read mixin: depth + projection ONLY — deliberately NO `budget`
 // (these reads are NEVER size-truncated, or the round-trip would break) and NO
 // `match` (the edit reader returns the node's faithful spec; it does not filter

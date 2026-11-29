@@ -276,7 +276,7 @@ const convertRefs = (
  * creation order — which is the whole point: a tree's non-root nodes are
  * otherwise unaddressable without a follow-up read.
  *
- * A plugin that reports no `ids` gets the root alone AND a warning (T7): the
+ * A plugin that reports no `ids` gets the root alone AND a warning (principle 10): the
  * agent is told its harvest is incomplete rather than being handed a short list
  * that looks complete.
  */
@@ -369,7 +369,7 @@ export const handleCreateTree = async (
       warnings?: string[]
     } | null
 
-    // Plugin-side degrades (T7) join the server's own lossy-conversion notes in
+    // Plugin-side degrades (principle 10) join the server's own lossy-conversion notes in
     // ONE list. The plugin can only degrade at write time — a `sizing:['FILL',…]`
     // Figma refuses on a child of a SLOT, an x/y the auto-layout parent
     // overwrites, a stated size auto-layout hugged away (B61) — and the caller

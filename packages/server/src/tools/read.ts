@@ -373,7 +373,7 @@ export const handleGetNodes = async (
  * Enumerate the document's pages. Sends COMMANDS.LIST_PAGES; the plugin returns
  * { docName, results:[{id,name,isCurrent,childCount}] }. The plugin returns the
  * full doc-bounded page list cheaply; the SERVER bounds the AGENT-CONTEXT by
- * paginating it through paginateList (T10) — `limit` defaults to 100, an opaque
+ * paginating it through paginateList (principle 13) — `limit` defaults to 100, an opaque
  * `cursor` continues when truncated. `docName` stays on the envelope alongside
  * the bounded page.
  */
@@ -419,7 +419,7 @@ export const handleListPages = async (
         : { ...rest, contextSummary: summary }
     })
 
-    // T10 — bound the AGENT-CONTEXT: slice the page list to one page.
+    // Principle 13 — bound the AGENT-CONTEXT: slice the page list to one page.
     let bounded
     try {
       bounded = paginateList(rows, {

@@ -401,7 +401,7 @@ describe('M2 chunk D writes e2e', () => {
     expect(data.viewport.zoom).toBe(1)
   })
 
-  // T7: an unresolved id is surfaced as a warning, not silently dropped. The
+  // Principle 10: an unresolved id is surfaced as a warning, not silently dropped. The
   // mock mirrors the real plugin's resolution (an id prefixed `missing:` does
   // not resolve to a scene node) and reports requested/focused/warnings.
   it('set_focus warns about (and reports) ids that do not resolve', async () => {
@@ -422,7 +422,7 @@ describe('M2 chunk D writes e2e', () => {
     ).toBe(true)
   })
 
-  // T7: when NOTHING resolves, set_focus must still warn (not a hallucinated
+  // Principle 10: when NOTHING resolves, set_focus must still warn (not a hallucinated
   // success with an unchanged viewport and zero signal).
   it('set_focus warns when no id resolves (focused:0)', async () => {
     const result = await handleSetFocus(
@@ -487,7 +487,7 @@ describe('M2 chunk D writes e2e', () => {
     expect(data.hash).toBe('img:abc123')
   })
 
-  it('create_image T7 degrade (degrade: url) → warnings, success NOT error', async () => {
+  it('create_image principle 10 degrade (degrade: url) → warnings, success NOT error', async () => {
     const result = await handleCreateImage(
       { url: 'degrade:nope' },
       scoped,
@@ -501,7 +501,7 @@ describe('M2 chunk D writes e2e', () => {
     expect(result.content[0].text).not.toContain('Error:')
   })
 
-  it('create_image T7 degrade (bytes path) → warnings, success NOT error', async () => {
+  it('create_image principle 10 degrade (bytes path) → warnings, success NOT error', async () => {
     const result = await handleCreateImage(
       { bytes: [] },
       scoped,
@@ -544,7 +544,7 @@ describe('M2 chunk D writes e2e', () => {
     expect(data.warnings).toEqual([])
   })
 
-  it('set_reactions T7 degrade (degrade: nodeId) → warnings, success NOT error', async () => {
+  it('set_reactions principle 10 degrade (degrade: nodeId) → warnings, success NOT error', async () => {
     const result = await handleSetReactions(
       { nodeId: 'degrade:1', reactions: [] },
       scoped,
@@ -557,7 +557,7 @@ describe('M2 chunk D writes e2e', () => {
     expect(result.content[0].text).not.toContain('Error:')
   })
 
-  it('set_annotations T7 degrade (degrade: nodeId) → warnings, success NOT error', async () => {
+  it('set_annotations principle 10 degrade (degrade: nodeId) → warnings, success NOT error', async () => {
     const result = await handleSetAnnotations(
       { nodeId: 'degrade:1', annotations: [] },
       scoped,

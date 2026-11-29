@@ -711,7 +711,7 @@ describe('getVariablesParamsSchema', () => {
 })
 
 // ---------------------------------------------------------------------------
-// getComponentsParamsSchema — T10: query + includeRemote gate + list mixin
+// getComponentsParamsSchema — principle 13: query + includeRemote gate + list mixin
 // (cursor/limit). includeRemote defaults off (the live timeout fix).
 // ---------------------------------------------------------------------------
 describe('getComponentsParamsSchema', () => {
@@ -844,9 +844,9 @@ describe('batchParamsSchema', () => {
 })
 
 // ---------------------------------------------------------------------------
-// fileTargetParamsSchema (per-call fileKey — B3)
+// fileTargetParamsSchema (per-call fileKey — principle 3)
 // ---------------------------------------------------------------------------
-describe('fileTargetParamsSchema (per-call fileKey — B3)', () => {
+describe('fileTargetParamsSchema (per-call fileKey — principle 3)', () => {
   it('requires a non-empty fileKey', () => {
     expect(
       fileTargetParamsSchema.safeParse({}).success,
@@ -1260,7 +1260,7 @@ describe('updateComponentParamsSchema (B30 slot entries)', () => {
     ).toThrow()
   })
 
-  it('KEEPS an unknown key so the handler can report it (T7) rather than stripping it silently', () => {
+  it('KEEPS an unknown key so the handler can report it (principle 10) rather than stripping it silently', () => {
     const parsed = updateComponentParamsSchema.parse({
       fileKey: 'fk',
       componentId: 'c:1',

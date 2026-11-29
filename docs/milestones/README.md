@@ -34,10 +34,10 @@ related:
 
 | # | Milestone | Goal (one line) | Status | Doc |
 |---|---|---|---|---|
-| M1 | Foundation | Three-layer architecture (server ↔ relay ↔ plugin) + test infra — **kept** by the clean start. | **done** | [[figma-bridge/docs/milestones/M1-foundation\|M1-foundation]] |
-| M2 | Parse, Read & Simple Write | Parsers + read-model + all reads + simple single-target writes + the round-trip-proof slice. | **done** | [[figma-bridge/docs/milestones/M2-read-write\|M2-read-write]] |
-| M3 | Compose, Edit & Batch | `create_tree`/clone/structure, `batch`, design-system authoring, components/instances. | **done** | [[figma-bridge/docs/milestones/M3-compose-edit\|M3-compose-edit]] |
-| M4 | Plugin & Distribution | One-install Claude Code plugin — marketplace + published plugin package (server bundle + skills/agents/hooks + Figma payload); the user installs + opens the Figma plugin and everything works. | **in progress** | [[figma-bridge/docs/milestones/M4-plugin\|M4-plugin]] |
+| M1 | Foundation | Three-layer architecture (server ↔ relay ↔ plugin) + test infra — **kept** by the clean start. | **done** | [[figma-bridge/docs/milestones/m1-foundation\|m1-foundation]] |
+| M2 | Parse, Read & Simple Write | Parsers + read-model + all reads + simple single-target writes + the round-trip-proof slice. | **done** | [[figma-bridge/docs/milestones/m2-read-write\|m2-read-write]] |
+| M3 | Compose, Edit & Batch | `create_tree`/clone/structure, `batch`, design-system authoring, components/instances. | **done** | [[figma-bridge/docs/milestones/m3-compose-edit\|m3-compose-edit]] |
+| M4 | Plugin & Distribution | One-install Claude Code plugin — marketplace + published plugin package (server bundle + skills/agents/hooks + Figma payload); the user installs + opens the Figma plugin and everything works. | **done** | [[figma-bridge/docs/milestones/m4-plugin\|m4-plugin]] |
 
 **M1–M3 complete — the full clean-start surface shipped.** *Record at M3 close: the surface was 47 facade tools, with live-Figma manual verification (the suite is mock-plugin-over-real-relay / headless) and the Variables runtime re-introspection still outstanding.* The surface has grown since; [[figma-bridge/docs/specs/tool-surface|tool-surface.md]] is authoritative for the facade count and for what is exposed.
 
@@ -46,6 +46,6 @@ related:
 Built on the superseded spec; **rebuilt** by M2/M3 above (their shipped tools are the "old
 surface" the clean start replaces). Kept for history, not active:
 
-- **Read & Parse** (old M2) — [[figma-bridge/docs/plans/2026-03-19-m2-read-parse]]
-- **Build & Create** (old M3) — [[figma-bridge/docs/plans/2026-03-22-m3-build-create]] · [[figma-bridge/docs/plans/2026-03-22-m3-post-review-fixes]]
-- **Tool-Surface Harvest** (old M4, 45 tools) — [[figma-bridge/docs/specs/tool-surface]] · [[figma-bridge/docs/plans/2026-06-22-tool-surface-harvest-brief]]
+- **Read & Parse** (old M2) — `docs/scratch/plans/2026-03-19-m2-read-parse.md`
+- **Build & Create** (old M3) — `docs/scratch/plans/2026-03-22-m3-build-create.md` · `docs/scratch/plans/2026-03-22-m3-post-review-fixes.md`
+- **Tool-Surface Harvest** (old M4, 45 tools) — [[figma-bridge/docs/specs/tool-surface]] · `docs/scratch/plans/2026-06-22-tool-surface-harvest-brief.md`

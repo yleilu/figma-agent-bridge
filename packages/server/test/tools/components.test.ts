@@ -2,7 +2,7 @@
 // combine_variants / swap_component / set_instance).
 //
 // All route through formatMutationResult: a null reply → failure text, a {error}
-// reply → an error, otherwise JSON.stringify. T7-gated features DEGRADE — a reply
+// reply → an error, otherwise JSON.stringify. gated (principle 10) features DEGRADE — a reply
 // carrying warnings[] surfaces on SUCCESS (NOT routed to Error). Asserts on REAL
 // handler output (and, for conversion proofs, on the captured `sent` params).
 
@@ -232,7 +232,7 @@ describe('handleUpdateComponent', () => {
     expect(label.id).toBe('Label#1:0')
   })
 
-  it('T7: a reply with warnings surfaces on SUCCESS (not Error)', async () => {
+  it('Principle 10: a reply with warnings surfaces on SUCCESS (not Error)', async () => {
     const result = await handleUpdateComponent(
       { componentId: 'c:1', expose: ['i:1'] },
       stubClient({
@@ -301,7 +301,7 @@ describe('handleUpdateComponent', () => {
     expect(out.slotsSkipped).toEqual([])
   })
 
-  it('T7: slots degrade gracefully when createSlot unavailable (mock echo)', async () => {
+  it('Principle 10: slots degrade gracefully when createSlot unavailable (mock echo)', async () => {
     const result = await handleUpdateComponent(
       { componentId: 'c:1', slots: ['content'] },
       stubClient({
@@ -351,7 +351,7 @@ describe('handleUpdateComponent', () => {
     expect(out.slotsSkipped).toEqual([])
   })
 
-  it('T7: COMPONENT_SET degrade — all slots skipped with a warning', async () => {
+  it('Principle 10: COMPONENT_SET degrade — all slots skipped with a warning', async () => {
     // createSlot is per-component, not available on COMPONENT_SET. The plugin
     // skips all names and emits a warning; the handler must surface it without error.
     const result = await handleUpdateComponent(
@@ -501,7 +501,7 @@ describe('handleUpdateComponent', () => {
     ])
   })
 
-  it('B30 (T7): a key the write face does not know is REPORTED, attributed to its slot', async () => {
+  it('B30 (principle 10): a key the write face does not know is REPORTED, attributed to its slot', async () => {
     const result = await handleUpdateComponent(
       {
         componentId: 'c:1',
@@ -530,7 +530,7 @@ describe('handleUpdateComponent', () => {
     expect(out.warnings[0]).toContain('size')
   })
 
-  it('B30 (T7): a server-side conversion warning MERGES into the reply warnings, keeping the plugin ones', async () => {
+  it('B30 (principle 10): a server-side conversion warning MERGES into the reply warnings, keeping the plugin ones', async () => {
     const result = await handleUpdateComponent(
       {
         componentId: 'c:1',
@@ -667,7 +667,7 @@ describe('handleUpdateComponent', () => {
     expect(addEntry.field).toBeUndefined()
   })
 
-  it('B3: T7 unbound warning — omitting targetNodeId makes plugin emit honest warning (mock echo)', async () => {
+  it('B3: principle 10 unbound warning — omitting targetNodeId makes plugin emit honest warning (mock echo)', async () => {
     // When targetNodeId is absent, the plugin adds the property but warns it is
     // unbound so that set_instance won't silently be inert.
     const result = await handleUpdateComponent(
@@ -860,7 +860,7 @@ describe('handleSwapComponent', () => {
   })
 
   // C2: remote-by-key. The handler forwards `key`; the plugin resolves it via
-  // importComponentByKeyAsync (T7-gated).
+  // importComponentByKeyAsync (gated, principle 10).
   it('forwards the remote `key` when no local mainComponentId is given', async () => {
     const sent: Sent[] = []
     await handleSwapComponent(
@@ -938,7 +938,7 @@ describe('handleSwapComponent', () => {
     expect(out.warnings).toEqual([])
   })
 
-  it('T7 degrade: a reply with swap warnings surfaces on SUCCESS (not Error)', async () => {
+  it('Principle 10 degrade: a reply with swap warnings surfaces on SUCCESS (not Error)', async () => {
     const result = await handleSwapComponent(
       { instanceId: 'i:1', mainComponentId: 'c:1' },
       stubClient({
@@ -992,7 +992,7 @@ describe('handleSetInstance', () => {
     })
   })
 
-  // C3 / T2: the plugin echoes the RAW Figma componentProperties
+  // C3 / principle 5: the plugin echoes the RAW Figma componentProperties
   // ({ [name]:{type,value} }); the SERVER splits it into the SAME read-twin
   // shape get_node / get_components emit — VARIANT → variantProperties (value as
   // string), non-VARIANT → componentProperties (raw value). So the write echo
@@ -1065,7 +1065,7 @@ describe('handleSetInstance', () => {
     expect(out.componentProperties).toEqual({ Label: 'Hi' })
   })
 
-  it('T7 degrade: an overrides warning surfaces on SUCCESS (not Error)', async () => {
+  it('Principle 10 degrade: an overrides warning surfaces on SUCCESS (not Error)', async () => {
     const result = await handleSetInstance(
       {
         instanceId: 'i:1',

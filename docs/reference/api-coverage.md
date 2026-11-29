@@ -16,17 +16,17 @@ related:
 
 # Figma Plugin API Coverage Checklist
 
-> Governed by [[figma-bridge/docs/principles|the principles]].
+> This doc obeys [[figma-bridge/docs/principles|the principles]].
 
-> **STATUS — M3-era inventory, SUPERSEDED for tool mapping.** This is the M3-era
-> API-capability inventory. For the **current tool ↔ capability mapping and milestone
-> status** it is SUPERSEDED by [[figma-bridge/docs/specs/tool-surface]] (M4) and
-> [[figma-bridge/docs/milestones/README]]. The canonical **raw Figma API capability reference**
-> (with property counts) is [[figma-bridge/docs/reference/figma-plugin-api]]. This doc is
-> retained for the M3 capability inventory + runtime-introspection findings.
+> **STATUS: M3-era inventory, SUPERSEDED for tool mapping.** This is the M3-era
+> API-capability inventory. [[figma-bridge/docs/specs/tool-surface]] (M4) and
+> [[figma-bridge/docs/milestones/README]] supersede it for the current tool ↔ capability
+> mapping and milestone status. [[figma-bridge/docs/reference/figma-plugin-api]] is the
+> canonical reference for the raw Figma API capabilities. It holds the property counts.
+> We keep this doc for the M3 capability inventory and the runtime-introspection findings.
 
-Comprehensive mapping of Figma Plugin API capabilities to our MCP tool surface.
-Based on official Figma Plugin API docs at developers.figma.com PLUS runtime introspection (2026-03-22).
+This doc holds a comprehensive map of Figma Plugin API capabilities to our MCP tool surface.
+It is based on official Figma Plugin API docs at developers.figma.com PLUS runtime introspection (2026-03-22).
 
 Legend: ✅ Covered | 🔧 M3 (must add) | 📌 M5 (modify milestone) | ⏳ Later | ➖ N/A (FigJam/Slides only)
 
@@ -34,7 +34,7 @@ Legend: ✅ Covered | 🔧 M3 (must add) | 📌 M5 (modify milestone) | ⏳ Late
 
 ## 1. Node Types in `create_tree` / `create_node`
 
-All Figma Design node types that can appear in `get_node` output must be supported in `create_node` for full round-trip.
+`create_node` must support every Figma Design node type that can appear in `get_node` output, for the full round-trip.
 Total: 18 types for Figma Design + 1 asset pipeline.
 
 | Node Type | Figma API | Status | Notes |
@@ -51,11 +51,11 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 | COMPONENT | `figma.createComponentFromNode()` | 🔧 M3 | Via `create_component` tool — supports SLOT, BOOLEAN, TEXT, INSTANCE_SWAP properties |
 | COMPONENT_SET | `figma.combineAsVariants()` | 🔧 M3 | Groups components into variant set |
 | GROUP | `figma.group(nodes, parent)` | ✅ M10 | `group_nodes` tool (direct, M10b); also via `create_tree` (M3, transparent to agent) |
-| BOOLEAN_OPERATION | `figma.union/subtract/intersect/exclude()` | 🔧 M3 | Create children first, then combine — agent specifies UNION/SUBTRACT/INTERSECT/EXCLUDE |
+| BOOLEAN_OPERATION | `figma.union/subtract/intersect/exclude()` | 🔧 M3 | Create children first, then combine. The agent specifies UNION/SUBTRACT/INTERSECT/EXCLUDE |
 | SECTION | `figma.createSection()` | 🔧 M3 | Canvas organization, unique: `sectionContentsHidden` |
 | SLICE | `figma.createSlice()` | 🔧 M3 | Export regions |
-| TEXT_PATH | `figma.createTextPath(node, seg, pos)` | ⏳ | **Deferred / not creatable** (issue #3) — real API but `vectorNodeId`/`startSegment`/`startPosition` were never specced/wired; removed from `CREATABLE_TYPES`, so `create_node`/`create_tree` honest-reject it. See `docs/deferred-capabilities.md` |
-| TRANSFORM_GROUP | `figma.transformGroup(nodes, parent, idx, modifiers)` | 🟡 M15 (gated) | `transform_group` tool (ship-gated: controller must live-verify `figma.transformGroup` exists; T7-gated) |
+| TEXT_PATH | `figma.createTextPath(node, seg, pos)` | ⏳ | **Deferred / not creatable** (issue #3). Real API, but `vectorNodeId`/`startSegment`/`startPosition` were never specced/wired. TEXT_PATH is removed from `CREATABLE_TYPES`, so `create_node`/`create_tree` honest-reject it. See `docs/deferred-capabilities.md` |
+| TRANSFORM_GROUP | `figma.transformGroup(nodes, parent, idx, modifiers)` | 🟡 M15 (gated) | `transform_group` tool. Ship-gated: the controller must check live that `figma.transformGroup` exists. Principle-10-gated. |
 | SLOT | `component.createSlot(childName)` | 🔧 M3 | **Undocumented** — real node type found via runtime introspection. Created inside components via `create_component` |
 | SVG → FrameNode | `figma.createNodeFromSvg(svgString)` | 🔧 M3 | Icons, decorative shapes — `create_from_svg` tool |
 | Image Pipeline | `figma.createImage() / createImageAsync()` | 🔧 M3 | Not a node type — produces Image object for ImagePaint fills |
@@ -235,7 +235,7 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 | Component `documentationLinks` | DocumentationLink[] | 📌 M5 | External docs |
 | `addComponentProperty` (BOOLEAN) | `addComponentProperty(name, 'BOOLEAN', default)` | 📌 M5 | Toggle visibility |
 | `addComponentProperty` (TEXT) | `addComponentProperty(name, 'TEXT', default)` | 📌 M5 | Text overrides |
-| `addComponentProperty` (INSTANCE_SWAP) | `addComponentProperty(name, 'INSTANCE_SWAP', default)` | 📌 M5 | Slot swapping — the default is a component NODE ID (B70; `preferredValues` is the field that takes keys). `update_component` accepts a key and resolves it. An empty string errors. |
+| `addComponentProperty` (INSTANCE_SWAP) | `addComponentProperty(name, 'INSTANCE_SWAP', default)` | 📌 M5 | Slot swapping. The default is a component NODE ID (B70). `preferredValues` is the field that takes keys. `update_component` accepts a key and resolves it. An empty string errors. |
 | `addComponentProperty` (SLOT) | `addComponentProperty(name, 'SLOT', '')` | 📌 M5 | **Undocumented** — confirmed working via runtime introspection |
 | `createSlot` | `component.createSlot(childName)` | 📌 M5 | **Undocumented** — creates slot from child frame |
 | `editComponentProperty` | `editComponentProperty(name, options)` | 📌 M5 | Modify properties |
@@ -267,7 +267,7 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 | Create text style | `figma.createTextStyle()` | ⏳ | Style authoring |
 | Create effect style | `figma.createEffectStyle()` | ⏳ | Style authoring |
 | Resolve style by name → ID | lookup in local styles | 🔧 M3 | Server-side resolver needed |
-| `BaseStyle.remove()` | on any style | ✅ M4 | Via `delete_styles`; T7-gated |
+| `BaseStyle.remove()` | on any style | ✅ M4 | Via `delete_styles`; principle-10-gated |
 
 ---
 
@@ -278,8 +278,8 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 | `setBoundVariable(field, variable)` | on any node | ⏳ M4 | Variable binding |
 | `boundVariables` | readonly | ✅ M2 | Read via inspect |
 | `figma.variables.*` | Variables API | ⏳ M4 | Full variable system |
-| `Variable.remove()` | on Variable | ✅ M4 | Via `delete_variables`; T7-gated |
-| `VariableCollection.remove()` | on VariableCollection | ✅ M4 | Via `delete_variables`; T7-gated; cascade-removes collection's variables |
+| `Variable.remove()` | on Variable | ✅ M4 | Via `delete_variables`; principle-10-gated |
+| `VariableCollection.remove()` | on VariableCollection | ✅ M4 | Via `delete_variables`; principle-10-gated; cascade-removes collection's variables |
 
 ---
 
@@ -307,7 +307,7 @@ Total: 18 types for Figma Design + 1 asset pipeline.
 
 ## 11. Transformation Methods
 
-Methods that operate on existing nodes to create new node types. Used internally by `create_tree` when agent specifies GROUP/BOOLEAN_OPERATION/TRANSFORM_GROUP types.
+These methods operate on existing nodes to create new node types. `create_tree` uses them internally when the agent specifies GROUP/BOOLEAN_OPERATION/TRANSFORM_GROUP types.
 
 | Method | Figma API | Status | Notes |
 |--------|-----------|--------|-------|
@@ -316,7 +316,7 @@ Methods that operate on existing nodes to create new node types. Used internally
 | `figma.subtract(nodes, parent)` | → BooleanOperationNode | 🔧 M3 | `booleanOperation: "SUBTRACT"` |
 | `figma.intersect(nodes, parent)` | → BooleanOperationNode | 🔧 M3 | `booleanOperation: "INTERSECT"` |
 | `figma.exclude(nodes, parent)` | → BooleanOperationNode | 🔧 M3 | `booleanOperation: "EXCLUDE"` |
-| `figma.transformGroup(nodes, parent, idx, modifiers)` | → TransformGroupNode | 🟡 M15 (gated) | `transform_group` tool (ship-gated: runtime availability unverified — niche 1.130.0 API; T7-feature-detected) |
+| `figma.transformGroup(nodes, parent, idx, modifiers)` | → TransformGroupNode | 🟡 M15 (gated) | `transform_group` tool (ship-gated: runtime availability unverified — niche 1.130.0 API; principle-10-feature-detected) |
 | `figma.combineAsVariants(nodes, parent)` | → ComponentSetNode | 🔧 M3 | Used by `create_component` for variant grouping |
 | `figma.flatten(nodes)` | → VectorNode | 📌 M5 | Flatten to vectors (destructive) |
 | `figma.ungroup(node)` | → SceneNode[] | 📌 M5 | Ungroup (destructive) |
@@ -331,11 +331,11 @@ Methods that operate on existing nodes to create new node types. Used internally
 | Resize node | `node.resize(w, h)` | 📌 M5 | |
 | Reparent node | `parent.appendChild(node)` | 📌 M5 | |
 | Delete node | `node.remove()` | 📌 M5 | |
-| Delete page | `page.remove()` | ✅ M4 | Via `delete_node` PAGE branch; T7-guarded (last-page → error, not throw) |
+| Delete page | `page.remove()` | ✅ M4 | Via `delete_node` PAGE branch; principle-10-guarded (last-page → error, not throw) |
 | Switch current page | `figma.setCurrentPageAsync(page)` | ✅ M4 | Via `delete_node` PAGE branch (current-page auto-switch before remove); feature-detected (absent → degrade) |
 | Clone node | `node.clone()` | 📌 M5 | |
 | Reorder children | `parent.insertChild(index, node)` | 📌 M5 | |
-| Update fills | `node.fills = [...]` | 📌 M5 | M5 is for post-creation mutation; setting fills at creation time is M3 (via create_node/create_tree) |
+| Update fills | `node.fills = [...]` | 📌 M5 | M5 is for post-creation mutation. Setting fills at creation time is M3 (via create_node/create_tree) |
 | Update strokes | `node.strokes = [...]` | 📌 M5 | |
 | Update text | `node.characters = '...'` | 📌 M5 | |
 | Swap component | `instance.swapComponent(component)` | 📌 M5 | |
@@ -344,11 +344,11 @@ Methods that operate on existing nodes to create new node types. Used internally
 
 ## 13. Ordering Constraints
 
-Operations that must happen in a specific order to work correctly in the Figma Plugin API.
+These operations must happen in a specific order to work correctly in the Figma Plugin API.
 
 | Constraint | Rule |
 |------------|------|
-| `FILL` sizing on auto-layout child | Must be set AFTER `appendChild` to the auto-layout parent — setting before append has no effect |
+| `FILL` sizing on auto-layout child | Must be set AFTER `appendChild` to the auto-layout parent. Setting before append has no effect |
 | `layoutPositioning: 'ABSOLUTE'` | Must be set AFTER `appendChild` to auto-layout parent |
 | `minWidth`/`maxWidth`/`minHeight`/`maxHeight` | Only meaningful when node is inside an auto-layout parent |
 | `loadFontAsync()` | Must complete before setting any text property (`characters`, `fontName`, `fontSize`, etc.) |
@@ -360,9 +360,9 @@ Operations that must happen in a specific order to work correctly in the Figma P
 
 ## 14. Known Expression Format Limitations (must fix for round-trip)
 
-The expression grammar and its round-trip gaps are normative in one place: see
-[[figma-bridge/docs/specs/expression-formats]] for the grammar and the round-trip section of
-[[figma-bridge/docs/specs/tool-surface]] for round-trip fidelity rules.
+The expression grammar and its round-trip gaps are normative in one place. See
+[[figma-bridge/docs/specs/expression-formats]] for the grammar. See the round-trip section
+of [[figma-bridge/docs/specs/tool-surface]] for round-trip fidelity rules.
 
 ---
 
@@ -371,10 +371,10 @@ The expression grammar and its round-trip gaps are normative in one place: see
 | Feature | Figma API | Status | Notes |
 |---------|-----------|--------|-------|
 | Read private plugin data | `node.getPluginData(key)` / `getPluginDataKeys()` | ✅ | `get_plugin_data` (no namespace) |
-| Write private plugin data | `node.setPluginData(key, value)` | ✅ | `set_plugin_data` (no namespace); empty string clears |
+| Write private plugin data | `node.setPluginData(key, value)` | ✅ | `set_plugin_data` (no namespace). An empty string clears. |
 | Read shared plugin data | `node.getSharedPluginData(ns, key)` / `getSharedPluginDataKeys(ns)` | ✅ | `get_plugin_data` with `namespace` |
 | Write shared plugin data | `node.setSharedPluginData(ns, key, value)` | ✅ | `set_plugin_data` with `namespace`; REST-readable |
-| Agent `context` convention | shared `pluginData` `figmabridge/context` | ⏳ | Planned (not yet implemented) — round-trippable `NodeSpec.context`, 2 KB cap; design of record in [[figma-bridge/docs/specs/self-describing-nodes]] |
+| Agent `context` convention | shared `pluginData` `figmabridge/context` | ✅ | Round-trippable `NodeSpec.context`. `create_node` and `update_node` write it. `get_node` and `get_nodes` return the full value. `inspect`, `search` and `get_components` return only `contextSummary`. A write above `CONTEXT_MAX_BYTES` (2048 bytes) fails. Design of record: [[figma-bridge/docs/specs/self-describing-nodes]] |
 
 ---
 
@@ -397,38 +397,38 @@ section of [[figma-bridge/docs/specs/tool-surface]].
 ### All 18 node types (full round-trip)
 
 **Directly creatable:**
-- [ ] FRAME — `createFrame()` — auto-layout, children
-- [ ] RECTANGLE — `createRectangle()` — per-corner radius
-- [ ] ELLIPSE — `createEllipse()` — `arcData`
-- [ ] TEXT — `createText()` — 80+ text props, mixed text segments
-- [ ] LINE — `createLine()` — trivial
-- [ ] POLYGON — `createPolygon()` — `pointCount`
-- [ ] STAR — `createStar()` — `pointCount`, `innerRadius`
-- [ ] VECTOR — `createVector()` — `vectorPaths`, `vectorNetwork`, `handleMirroring`
-- [ ] INSTANCE — `createInstance()` — `componentKey` + `setProperties()`
-- [ ] SECTION — `createSection()` — `sectionContentsHidden`
-- [ ] SLICE — `createSlice()` — export regions
-- [~] TEXT_PATH — `createTextPath()` — **deferred / not creatable** (issue #3): honest-rejected, removed from `CREATABLE_TYPES`. See `docs/deferred-capabilities.md`
-- [ ] SLOT — `component.createSlot()` — undocumented, via `create_component`
+- [ ] FRAME: `createFrame()`, auto-layout, children
+- [ ] RECTANGLE: `createRectangle()`, per-corner radius
+- [ ] ELLIPSE: `createEllipse()`, `arcData`
+- [ ] TEXT: `createText()`, 80+ text props, mixed text segments
+- [ ] LINE: `createLine()`, trivial
+- [ ] POLYGON: `createPolygon()`, `pointCount`
+- [ ] STAR: `createStar()`, `pointCount`, `innerRadius`
+- [ ] VECTOR: `createVector()`, `vectorPaths`, `vectorNetwork`, `handleMirroring`
+- [ ] INSTANCE: `createInstance()`, `componentKey` + `setProperties()`
+- [ ] SECTION: `createSection()`, `sectionContentsHidden`
+- [ ] SLICE: `createSlice()`, export regions
+- [~] TEXT_PATH: `createTextPath()`, deferred / not creatable (issue #3). `create_node` and `create_tree` honest-reject it. It is removed from `CREATABLE_TYPES`. See `docs/deferred-capabilities.md`
+- [ ] SLOT: `component.createSlot()`, undocumented, via `create_component`
 
 **Via create_component:**
-- [ ] COMPONENT — `createComponentFromNode()` — SLOT/BOOLEAN/TEXT/INSTANCE_SWAP properties
-- [ ] COMPONENT_SET — `combineAsVariants()` — variant grouping
+- [ ] COMPONENT: `createComponentFromNode()`, SLOT/BOOLEAN/TEXT/INSTANCE_SWAP properties
+- [ ] COMPONENT_SET: `combineAsVariants()`, variant grouping
 
 **Inline in create_tree (create children, then transform):**
-- [x] GROUP — `figma.group(nodes, parent)` — covered by `group_nodes` (M10b)
-- [ ] BOOLEAN_OPERATION — `figma.union/subtract/intersect/exclude()`
-- [~] TRANSFORM_GROUP — `figma.transformGroup()` — `transform_group` tool wired (M15, ship-gated: controller must live-verify runtime availability)
+- [x] GROUP: `figma.group(nodes, parent)`, covered by `group_nodes` (M10b)
+- [ ] BOOLEAN_OPERATION: `figma.union/subtract/intersect/exclude()`
+- [~] TRANSFORM_GROUP: `figma.transformGroup()`, `transform_group` tool wired (M15, ship-gated: the controller must check runtime availability live)
 
 ### Expression format fixes needed (for round-trip)
 
-These are `get_node` output gaps that must be fixed so `create_node` receives complete data:
-- [ ] Shadow `spread` — add to expression
-- [ ] Per-paint `blendMode`/`visible` — extend format
-- [ ] Gradient `gradientTransform` for non-linear — include transform data
-- [ ] ImagePaint — return `imageHash`, `scaleMode` minimum
-- [ ] Mixed text styling — return `styledTextSegments`
-- [ ] `dashPattern` — support full `number[]`
+We must fix these `get_node` output gaps so `create_node` receives complete data:
+- [ ] Shadow `spread`: add to expression
+- [ ] Per-paint `blendMode`/`visible`: extend format
+- [ ] Gradient `gradientTransform` for non-linear: include transform data
+- [ ] ImagePaint: return `imageHash`, `scaleMode` minimum
+- [ ] Mixed text styling: return `styledTextSegments`
+- [ ] `dashPattern`: support full `number[]`
 
 ### Ordering constraints (see Section 13)
 
@@ -440,7 +440,7 @@ These are `get_node` output gaps that must be fixed so `create_node` receives co
 
 ## Runtime Introspection Findings
 
-Verified by inspecting the live `figma` global object in the Figma plugin sandbox (2026-03-22).
+We checked this by inspecting the live `figma` global object in the Figma plugin's sandbox (2026-03-22).
 
 ### API surface coverage
 
@@ -477,6 +477,6 @@ Verified by inspecting the live `figma` global object in the Figma plugin sandbo
 |------|----------------------|-------|
 | `BOOLEAN` | ✅ works | `addComponentProperty('name', 'BOOLEAN', true)` |
 | `TEXT` | ✅ works | `addComponentProperty('name', 'TEXT', 'default')` |
-| `INSTANCE_SWAP` | ❌ needs valid default | Errors with empty string default — needs a component NODE ID (B70; a key is resolved for you by `update_component`) |
+| `INSTANCE_SWAP` | ❌ needs valid default | Errors with empty string default. Needs a component NODE ID (B70). `update_component` resolves a key for you. |
 | `VARIANT` | ❌ ComponentSet only | "Can only add variant property to a component set" |
 | `SLOT` | ✅ works (undocumented) | `addComponentProperty('name', 'SLOT', '')` |

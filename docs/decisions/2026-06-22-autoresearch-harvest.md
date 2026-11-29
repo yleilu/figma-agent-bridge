@@ -60,7 +60,7 @@ still. The value was in the proposals already generated, not in more iterations.
   [[figma-bridge/docs/specs/tool-surface|tool-surface spec]]; its four build phases are internal
   order only, exposed to agents in a single minor version bump so the round-trip guarantee always
   holds (fork F-D).
-- **Four product forks** decided with the user during the harvest review:
+- **Four product forks.** The harvest review decided these forks:
   - **F-A** — one generic `batch` tool (single op across many targets, partial success) replaces
     all 32 `batch_*` twins.
   - **F-B** — the **server** maps connection state + known plugin error strings to a typed

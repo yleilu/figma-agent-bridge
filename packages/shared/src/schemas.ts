@@ -20,7 +20,7 @@ export const connectParamsSchema = strictParams({
     .min(1)
     .optional()
     .describe(
-      'Stable Figma fileKey of the file to target (from status/connect available[]). The precise way to address exactly one file (B3).',
+      'Stable Figma fileKey of the file to target (from status/connect available[]). The precise way to address exactly one file (principle 3).',
     ),
   fileName: z
     .string()
@@ -34,6 +34,6 @@ export const connectParamsSchema = strictParams({
     .min(1)
     .optional()
     .describe(
-      'Explicit relay channel to join (escape hatch). Omit and pass fileKey/fileName to target by file. Omit all three and the server lists the connected files and asks you to choose one by fileKey — it never auto-joins, even if only one file is open (B3).',
+      'Explicit relay channel to join (escape hatch). Omit and pass fileKey/fileName to target by file. Omit all three and the server lists the connected files and asks you to choose one by fileKey — it never auto-joins, even if only one file is open (principle 3).',
     ),
 })

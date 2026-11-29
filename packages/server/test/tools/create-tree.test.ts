@@ -597,7 +597,7 @@ describe('handleCreateTree reply shape — {root, ids[]}', () => {
   })
 })
 
-// B28: the plugin DEGRADES rather than throws on a write Figma refuses (T7) —
+// B28: the plugin DEGRADES rather than throws on a write Figma refuses (principle 10) —
 // e.g. `sizing:['FILL',…]` on a child of a parent that is not auto-layout — and
 // the caller only ever sees the ROOT's reply for the whole subtree. So a degrade
 // at any depth rides home on `reply.warnings`, and this handler is the one place
@@ -674,7 +674,7 @@ describe('handleCreateTree — plugin-reported degrades', () => {
 //
 // The B61 warning fired in the plugin and the live probe still saw nothing.
 // `shapeReply` pulled `warnings` OUT of the JSON body and the handler appended
-// it as loose `Warning:` prose after the JSON — so every T7 degrade a subtree
+// it as loose `Warning:` prose after the JSON — so every principle 10 degrade a subtree
 // build produces (a refused FILL on a slot child, B35's discarded child
 // positions, B61's discarded size) left the structured reply looking clean.
 //

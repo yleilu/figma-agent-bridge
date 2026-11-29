@@ -124,7 +124,7 @@ describe('per-file channel registry (mock reports fileKey on register)', () => {
     expect(gateSaved.ok).toBe(true)
     expect(client.channelFor('key-A')).toBe('saved-ch')
 
-    // Both files are joined on the single client (multi-file, B3).
+    // Both files are joined on the single client (multi-file, principle 3).
     expect(client.joinedFiles().sort()).toEqual([
       'key-A',
       'unsaved-sess',

@@ -226,7 +226,7 @@ export const createSelfWriteAttributor = (
         // page changed under them. Delivery is deferred, so the in-flight flag
         // alone would let the agent's own switch back in long after the command
         // exited, and the block would report "the user just switched page" (a
-        // T7 violation).
+        // principle 10 violation).
         stamp(out, out.id, out.op)
       }
       // A `select` record carries NEITHER mask: it has no id, and its `ids` are

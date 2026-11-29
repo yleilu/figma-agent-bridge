@@ -432,7 +432,7 @@ export const RECORD_VALUE_BUDGET = 4 * VALUE_MAX_BYTES
  * NO ENTRY IS EVER DROPPED FOR IT: the response degrades to names-only, and
  * the reader re-reads. Sized against DRAIN_LIMIT (a ~160-byte average across a
  * full 100-entry drain) so a values-carrying drain stays a bounded context
- * cost under T4.
+ * cost under principle 7.
  */
 export const DRAIN_VALUE_BUDGET = 16 * 1024
 
@@ -440,7 +440,7 @@ export const DRAIN_VALUE_BUDGET = 16 * 1024
  * Frame buckets a truncated drain's `remaining` map may carry. Everything past
  * it folds into `other`, which also absorbs the unlocatable, so the counts
  * always close: total = sum(frames[].n) + other. A map of WHERE TO LOOK needs
- * a handful of buckets, not a histogram (T4).
+ * a handful of buckets, not a histogram (principle 7).
  */
 export const HOTSPOT_CAP = 8
 

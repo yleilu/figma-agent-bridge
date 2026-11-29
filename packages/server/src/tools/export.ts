@@ -113,7 +113,7 @@ export const handleExport = async (
     }
 
     // The plugin resolves (does not reject) a genuine not-found as {error};
-    // surface it honestly (T7) rather than masking it as "Unexpected response".
+    // surface it honestly (principle 10) rather than masking it as "Unexpected response".
     if (typeof result.error === 'string') {
       return pluginError(result.error)
     }

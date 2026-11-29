@@ -2,13 +2,13 @@
 //
 // Tests the handler mechanics and schema routing for the transform_group tool.
 // Covers:
-//   • T6 — create_tree STILL rejects TRANSFORM_GROUP type (no-redundancy lock).
+//   • principle 9 — create_tree STILL rejects TRANSFORM_GROUP type (no-redundancy lock).
 //   • Schema validation — nodeIds min(1), modifiers min(1), REPEAT/repeatType union.
 //   • Handler forwards COMMANDS.TRANSFORM_GROUP with {nodeIds,parentId,modifiers}.
 //   • Mock returns a TRANSFORM_GROUP node.
 //
 // IMPORTANT: The mock does NOT model figma.transformGroup runtime availability.
-// The feature-detect (T7) lives only in the real plugin (code.ts). These tests
+// The feature-detect (principle 10) lives only in the real plugin (code.ts). These tests
 // prove server-side mechanics only. The controller must live-verify:
 //   (1) Does figma.transformGroup EXIST in the runtime? (likely absent — niche
 //       1.130.0 API on a 1.123.0 pin.)
@@ -69,7 +69,7 @@ const stubScoped = (opts: {
 })
 
 // ---------------------------------------------------------------------------
-// T6: create_tree must NOT accept TRANSFORM_GROUP type
+// Principle 9: create_tree must NOT accept TRANSFORM_GROUP type
 // (locking the no-redundancy decision — composite-via-children was removed)
 // The schema accepts any string type (validation is runtime in the handler),
 // but the CREATABLE_TYPES list in create-node.ts excludes TRANSFORM_GROUP.
@@ -78,7 +78,7 @@ const stubScoped = (opts: {
 // from the transform_group tool's perspective.
 // ---------------------------------------------------------------------------
 
-describe('T6: create_tree rejects TRANSFORM_GROUP type', () => {
+describe('Principle 9: create_tree rejects TRANSFORM_GROUP type', () => {
   it('TRANSFORM_GROUP is not in CREATABLE_TYPES (delegated to create-node)', async () => {
     // The CREATABLE_TYPES list is the runtime gate; TRANSFORM_GROUP is absent from it.
     // This import verifies the list is accessible and does not include TRANSFORM_GROUP.

@@ -8,7 +8,7 @@
 //   - create_tree round-trip: nested children + a { ref } reuse + an { id }
 //     clone (the converted nested structure reached the plugin, refs resolved).
 //   - boolean_op → BooleanOperationNode.
-//   - reorder_children set-mismatch warn (T7).
+//   - reorder_children set-mismatch warn (principle 10).
 
 import {
   afterEach,
@@ -283,7 +283,7 @@ describe('M3 compose tools e2e (mock plugin over real relay)', () => {
     expect(data.parentId).toBe('1:9')
   })
 
-  it('reorder_children warns on a set mismatch (T7), not an error', async () => {
+  it('reorder_children warns on a set mismatch (principle 10), not an error', async () => {
     // The mock parent's child set is ['1:1','1:2','1:3']; this requests a ghost
     // id and omits 1:2 → a set mismatch → a warning, success not error.
     const result = await handleReorderChildren(

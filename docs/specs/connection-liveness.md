@@ -19,30 +19,55 @@ related:
 
 # Connection Liveness
 
-> Governed by [[figma-bridge/docs/principles|the principles]]. This is **bridge** mechanism (**B1** —
-> a reliable pipe that fails fast and honestly; **B3** — a command addressed to a file with no live
-> plugin must fail loudly, never hang). It is a **best-effort** detection layer (**T7**): it makes a
-> dead-plugin failure *fast and clear* rather than a 30-second hang, but the authoritative guard remains
-> that a command to a dead file fails loudly. The availability registry and its heartbeat are owned by
-> [[figma-bridge/docs/specs/overview|overview.md]]; the presence block and the `leave` frame by
-> [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]. This spec owns the **command-liveness
-> watchdog**, the **app-level `ping`/`pong`**, and the **server-side dead-channel marker**, and it sets
-> the heartbeat interval.
+## Requirements
 
-## Overview
+### Purpose
+Connection Liveness is a **best-effort** detection layer (**principle 10**). It makes a dead-plugin failure
+fast and clear rather than a 30-second hang. The authoritative guard does not change: a command to
+a dead file fails loudly.
 
-A Figma plugin can die **silently** — a closed tab, a quit app, a crash, a dropped network — sending no
-`leave` frame and no clean socket close (a "half-open" connection). Two bad things then happen until
-something notices:
+### Intent
+1. A command to a file whose Figma plugin died silently while the agent acts on it must fail with
+   `DISCONNECTED` in seconds, not after the full command timeout.
+2. The watchdog must never shorten the timeout of a command, and a pong must keep a slow command
+   of a live Figma plugin alive.
+3. A command that replies within the grace window must never start the watchdog.
+4. The pending command must settle exactly once: by its reply, by the watchdog refusal or by its
+   own timeout.
+5. After the watchdog declares a Figma plugin dead, each later command to that file must fail fast
+   with `DISCONNECTED` until a new connection registers, the entry closes or the heartbeat reaps
+   it. A reconnected Figma plugin must never receive that `DISCONNECTED`.
+6. An idle Figma plugin that dies silently must leave the availability registry within about two
+   heartbeat ticks. The heartbeat interval is 10 seconds.
 
-- **A command to that file hangs for the full ~30s command timeout**, because the server can't tell a
-  *dead* plugin from a *slow-but-alive* one — so it waits out the timeout.
-- **The file keeps showing as online** in the availability registry (and the presence block) until the
-  heartbeat reaps it.
+## Design
 
-The core problem is that the server **conflates two questions**: *"is the plugin alive?"* (should be
-cheap and fast) and *"has this — possibly slow — command finished?"* (legitimately slow: big scans,
-exports). Connection Liveness separates them, across **three complementary layers**:
+This spec obeys [[figma-bridge/docs/principles|the principles]]. This is **bridge** mechanism. **Principle 1**
+requires a reliable pipe that fails fast and honestly. **Principle 3** states that a command must fail loudly
+when it addresses a file with no live Figma plugin. It must never hang.
+[[figma-bridge/docs/specs/overview|overview.md]] owns the availability registry and its heartbeat.
+[[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] owns the presence block and the
+`leave` frame. This spec owns the **command-liveness watchdog**, the **app-level `ping`/`pong`** and
+the **server-side dead-channel marker**. It also sets the heartbeat interval.
+
+### Overview
+
+Serves intents 1 and 6.
+
+A Figma plugin can die silently. A closed tab, a quit app, a crash and a dropped network all kill it
+this way. The dead Figma plugin sends no `leave` frame and no clean socket close. The result is a
+"half-open" connection. Two bad things then happen until something detects the death:
+
+- A command to that file hangs for the full ~30s command timeout. It hangs because the server
+  can't tell a dead Figma plugin from a slow-but-alive one. The server therefore waits until the
+  timeout ends.
+- The file keeps showing as online in the availability registry until the heartbeat reaps it. The
+  presence block also keeps showing it.
+
+The core problem is that the server conflates two questions. The first question asks whether the
+Figma plugin is alive, and the answer should be cheap and fast. The second question asks whether this
+command finished, and that command is possibly slow. A big scan and an export are legitimately slow.
+Connection Liveness separates the two questions across three complementary layers:
 
 | Layer | Detects | Latency | Owner |
 |---|---|---|---|
@@ -50,141 +75,169 @@ exports). Connection Liveness separates them, across **three complementary layer
 | **Command-liveness watchdog** | a plugin that **died while the agent is acting on it** | ~seconds | this spec |
 | **Heartbeat** | an **idle** plugin that died (tab/quit/crash) and isn't being acted on | ~one interval | [[figma-bridge/docs/specs/overview|overview.md]] (interval set here) |
 
-It is **best-effort (T7).** The watchdog shrinks the fire-on-dead-file hang from ~30s to a few seconds;
-the shorter heartbeat shrinks the registry-staleness window. The ultimate guard is unchanged: a command
-to a dead file fails **loudly** with `DISCONNECTED` — the feature's job is to make that failure *fast*.
+Connection Liveness is best-effort (**principle 10**). The watchdog shrinks the hang on a dead file from ~30s
+to a few seconds. The shorter heartbeat shrinks the registry-staleness window. The ultimate guard
+does not change: a command to a dead file fails loudly with `DISCONNECTED`. The job of this feature
+is to make that failure fast.
 
-## Scope
+### Scope
 
-**Covers:** the command-liveness watchdog (server); the app-level `ping`/`pong` command answered in the
-plugin UI; the server-side **dead-channel marker** that fast-fails subsequent commands; and the heartbeat
-**interval** value.
+Serves intents 1, 5 and 6.
+
+**Covers:** the command-liveness watchdog (server), the app-level `ping`/`pong` command, the
+server-side **dead-channel marker** and the heartbeat interval value. The Figma plugin's UI iframe
+answers the `ping`/`pong` command. The marker fast-fails a later command.
 
 **Does not cover:**
-- **The heartbeat mechanism itself** (the ws-transport ping/pong, the `alive` reaper) — owned by
-  [[figma-bridge/docs/specs/overview|overview.md]]; this spec only sets its interval.
-- **The `leave` frame and the presence block** — owned by
-  [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]; this spec makes the `DISCONNECTED`
-  they rely on prompt.
-- **The `{error, code}` envelope / addressing** — owned by [[figma-bridge/docs/specs/overview|overview.md]]
-  and [[figma-bridge/docs/specs/request-envelope|request-envelope.md]]; the watchdog rejects with the
-  existing `DISCONNECTED` code.
+- **The heartbeat mechanism itself** (the ws-transport ping/pong, the `alive` reaper).
+  [[figma-bridge/docs/specs/overview|overview.md]] owns it. This spec only sets its interval.
+- **The `leave` frame and the presence block.**
+  [[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]] owns them. This spec makes the
+  `DISCONNECTED` they rely on prompt.
+- **The `{error, code}` envelope and addressing.** [[figma-bridge/docs/specs/overview|overview.md]]
+  and [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] own them. The watchdog refuses
+  the command with the existing `DISCONNECTED` code.
 
-## The command-liveness watchdog
+### The command-liveness watchdog
 
-Every command the agent fires carries its **full timeout** (the standard command timeout — long enough for
-slow scans/exports). The watchdog runs **concurrently**, and only when needed:
+Serves intents 1, 2, 3 and 4.
 
-- **Fast commands never trigger it.** A command that replies within a short **grace window** completes
-  normally; the watchdog never starts. Zero overhead on the common path.
-- **On a slow command, probe liveness — not the command.** If the grace window elapses with no reply, the
-  server begins sending a lightweight **`ping`** (short timeout) on the same channel, **concurrently**
-  with the still-pending real command:
-  - **Pong received** → the plugin is **alive**; the command is merely slow → keep waiting (the real
-    command's own timeout is untouched), and keep probing.
-  - **Consecutive missed pongs** (a small threshold, to ignore a transient blip) → the plugin is
-    **dead** → **reject the pending real command immediately with `DISCONNECTED`** (do not wait out its
-    timeout) and set the **dead-channel marker** (below).
+Every command the agent runs carries its full timeout. That timeout is the standard command timeout,
+which is long enough for a slow scan or a slow export. The watchdog runs concurrently, and
+only when the server needs it:
 
-The grace window, ping interval, and missed-pong threshold are **tuning details** (traded against
-false-kill risk vs. detection latency), not contract. The **invariants** are: (1) the real command's
-timeout is never shortened; (2) a slow-but-alive command is kept alive by pongs; (3) a dead plugin fails
-in *seconds*, not the full command timeout.
+- A fast command never starts it. A command that replies within a short **grace window** completes
+  normally, and the watchdog never starts. There is zero overhead on the common path.
+- On a slow command, probe liveness, not the command. If the grace window ends with no reply, the
+  server sends a lightweight `ping` on the same channel. The `ping` carries a short timeout. The
+  server sends it concurrently with the real command, which is still pending.
+  - **Pong received** → the Figma plugin is alive, and the command is only slow. The server keeps
+    waiting and keeps probing. The real command's own timeout does not change.
+  - **Consecutive missed pongs** (a small threshold, to ignore a transient blip) → the Figma plugin is
+    dead. The watchdog refuses the pending real command at once with `DISCONNECTED`. It does not wait
+    for that command's timeout. The server also sets the **dead-channel marker** (below).
 
-**Settle-once and teardown (invariant).** The pending real command settles **exactly once**: the
-watchdog's `DISCONNECTED` reject and the real reply race the same pending entry, so whichever arrives
-first wins and a late reply for an already-settled request is a no-op. When the real command settles — by
-reply, reject, or its own timeout — the watchdog loop **and** any outstanding liveness-`ping` pending
-entries are torn down.
+The grace window, the ping interval and the missed-pong threshold are **tuning details**, not
+contract. Each one trades false-kill risk against detection latency. The **invariants** are these: (1)
+The server never shortens the real command's timeout. (2) A pong keeps a slow-but-alive command alive.
+(3) A dead Figma plugin fails in seconds, not in the full command timeout.
 
-**Why this beats the alternatives:** shortening the command timeout would break legitimately-slow
-commands; a mandatory pre-flight ping would tax every command. Probing **only when a command is already
-slow** is exactly when "slow vs. dead" is ambiguous — so the cost is paid only when it buys information.
+**Settle-once and teardown (invariant).** The pending real command settles exactly once. The
+watchdog's `DISCONNECTED` refusal and the real reply race the same pending entry. Whichever one
+arrives first wins. A late reply for an already-settled request is a no-op. The real command settles
+by a reply, by a refusal, or by its own timeout. The watchdog loop and every outstanding
+liveness-`ping` pending entry are then removed.
 
-## The app-level `ping` / `pong`
+**Why this beats the alternatives:** a shorter command timeout would break a legitimately-slow
+command. A mandatory pre-flight ping would tax every command. The server probes only when a command
+is already slow, which is exactly when "slow vs. dead" is ambiguous. The cost is therefore paid only
+when it buys information.
 
-The watchdog needs a probe that a **dead** plugin fails but a **busy-but-alive** one answers. This forces
-one load-bearing design choice.
+### The app-level `ping` / `pong`
 
-### The main-thread vs. UI-iframe split (load-bearing)
+Serves intent 2.
 
-The plugin is two separate JS contexts: the **main thread** runs `figma.*` and the actual commands; the
-**UI iframe** holds the WebSocket. A command is "slow" precisely when the **main thread is busy** (e.g. a
-large synchronous scan). Therefore:
+The watchdog needs a probe that a dead Figma plugin fails but a busy-but-alive Figma plugin answers.
+This need forces one load-bearing design choice.
 
-- **The `ping` MUST be answered by the UI iframe, and MUST NOT be forwarded to the main thread.** The
-  iframe's event loop stays free while the main thread is blocked, so a busy-but-alive plugin still pongs.
-  A ping routed to the main thread (like every normal command) would time out during a slow command and
-  **false-kill a live command mid-scan** — the exact trap this avoids.
+#### The main-thread vs. UI-iframe split (load-bearing)
 
-### The command
+Serves intent 2.
 
-- `ping` is a **bridge-internal command** (not an agent-facing tool — the same class as the
-  `close_plugin` lifecycle command). It is a `command: 'ping'` inside a normal message frame — **not** a
-  transport-level frame type, and distinct from the removed legacy `Ping`/`Pong` *frames*
-  ([[figma-bridge/docs/specs/version-handshake|version-handshake.md]]). Adding it to the command set is a **wire-surface
-  change carried under the B2 handshake** (a minor bump): a pre-`ping` plugin is flagged **`INCOMPATIBLE`
-  at connect**, so the watchdog never reaches it and never false-kills it for not answering a command it
-  doesn't know.
-- The server sends it through the normal request path (its own `requestId`, a short timeout), so its
-  **pong resolves through the standard reply-correlation path** — no special server-side channel.
-- The plugin's UI **intercepts `ping` on receipt and replies directly** with a minimal pong — the normal
-  reply frame (`{ meta: { requestId }, result }`) echoing the ping's `requestId` — **before** the command
-  would otherwise be forwarded to the main thread. The relay forwards the `ping` like any other command
-  (it interprets nothing — **B1**); only the plugin UI treats it specially.
+The Figma plugin is two separate JS contexts. The Figma plugin's **sandbox** runs `figma.*` and the
+actual commands. The Figma plugin's **UI iframe** holds the WebSocket. A command is "slow" precisely
+when the sandbox is busy, such as during a large synchronous scan. Therefore:
 
-## The dead-channel marker
+- **The UI iframe MUST answer the `ping`. The UI iframe MUST NOT forward the `ping` to the
+  sandbox.** The UI iframe's event loop stays free while the sandbox is blocked, so a busy-but-alive
+  Figma plugin still pongs. A `ping` routed to the sandbox, like every normal command, would time
+  out during a slow command. It would then false-kill a live command mid-scan. That is the exact trap
+  this rule avoids.
 
-The watchdog detecting death must make **subsequent** commands fast-fail too, without re-probing — and
-without waiting for the relay's heartbeat to reap the entry from `/channels`. The file gate re-reads
-`/channels` each call (there is no availability cache), so the marker lives beside it.
+#### The command
 
-- On a watchdog death, the server records the **dead instance's identity** — the `/channels` entry's
-  **`epoch`**, the connection nonce the plugin mints on each `register`/reconnect
-  ([[figma-bridge/docs/specs/request-envelope|request-envelope.md]]) and the registry republishes on
-  the entry at **every** register ([[figma-bridge/docs/specs/overview|overview.md]]) — as
-  **declared-dead**, and drops the file from its joined set. The **file gate** then returns
-  **`DISCONNECTED`** for that file — the plugin *was* live and died (not `WRONG_FILE`, which is for a
-  `fileKey` that was never available) — **only while the current `/channels` entry's `epoch` still
-  matches the declared-dead value** (no auto-join, no re-probe). Both `epoch` and `connectedAt` are
-  `ChannelInfo` fields on the entry the gate reads; the marker keys on `epoch` because a *register* is
-  exactly what refreshes it.
-- **Keyed on the instance's connection, not the channel — this is load-bearing.** A saved file's
-  channel id is deterministic (`file-<fileKey>`), so a reconnect reuses the **same** channel and
-  overwrites the `/channels` entry **in place** — the entry never *disappears*, so a channel-string
-  marker would stick and wrongly `DISCONNECTED` the healthy reopened plugin.
-- **What clears it.** Three paths, all of them a change in the published connection identity:
-  - **Reconnect.** The returning plugin re-registers and publishes a fresh `epoch`, so the entry no
-    longer matches the declared-dead value → the marker **self-clears the instant a fresher instance
-    registers**, whether that register creates the entry or rebinds one the server was still holding
-    open.
-  - **Clean close.** The registry entry is bound to the registering plugin's socket
-    ([[figma-bridge/docs/specs/overview|overview.md]]), so a `leave` frame or a socket `close` removes
-    the entry outright — nothing is left to match.
-  - **Heartbeat reap.** For an *idle* death with no reconnect the entry is reaped, and the marker
-    becomes moot.
+Serves intents 1 and 2.
 
-  A declared-dead `epoch` that matches no current entry is inert rather than a false positive: with no
-  entry the file is not available at all, and the gate answers on that basis.
-- The server **does not tell the relay to reap.** The relay's heartbeat owns its own registry (clean
-  layering — **B1**); the marker is purely the server's fast-fail bridge between *watchdog detection*
-  (instant) and either *reconnect* (marker clears) or *heartbeat reap* (~one interval).
+- `ping` is a **bridge-internal command**, not an agent-facing tool. It is the same class as the
+  `close_plugin` lifecycle command. It is a `command: 'ping'` inside a normal message frame. It is not
+  a transport-level frame type. It is also distinct from the removed legacy `Ping` and `Pong` frames
+  ([[figma-bridge/docs/specs/version-handshake|version-handshake.md]]). The command set gains `ping`,
+  which is a wire-surface change carried under the principle 2 handshake (a minor bump). A pre-`ping`
+  Figma plugin is flagged `INCOMPATIBLE` at connect. The watchdog therefore never reaches that
+  Figma plugin. It never false-kills the Figma plugin for not answering a command it doesn't know.
+- The server sends `ping` through the normal request path, with its own `requestId` and a short
+  timeout. Its pong therefore resolves through the standard reply-correlation path. The server needs
+  no special channel of its own.
+- The Figma plugin's UI iframe intercepts `ping` on receipt and replies directly with a minimal
+  pong. The pong is the normal reply frame (`{ meta: { requestId }, result }`), and it echoes the
+  ping's `requestId`. The UI iframe replies before it would otherwise forward the command to the
+  sandbox. The relay forwards the `ping` like any other command. The relay interprets nothing
+  (**principle 1**). Only the Figma plugin's UI iframe treats the `ping` in a special way.
 
-This is also what corrects the **presence block**: once the file is dropped from `/channels` (heartbeat)
-the block stops listing it and surfaces it in `recently_offline`
-([[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]); the shorter heartbeat makes that prompt
-for idle files, and the marker makes it prompt for a file the agent just touched.
+### The dead-channel marker
 
-## Heartbeat interval
+Serves intent 5.
 
-The availability-registry heartbeat (owned by [[figma-bridge/docs/specs/overview|overview.md]]) is a
-**ws-transport** ping/pong answered by the socket layer — so it detects a silently-dead **idle** plugin
-that the watchdog never probes (because no command was in flight). Its interval is set to **10 seconds**
-(worst-case idle detection ≈ two missed ticks ≈ ~20s, down from ~60s). The cost is a tiny transport ping
-per connection every 10s — negligible. This is the one lever that covers *idle* deaths uniformly, since
-it needs nothing from the peer.
+After the watchdog detects a death, a later command must also fast-fail. The fast-fail needs no new
+probe, and no wait for the relay's heartbeat to reap the entry from `/channels`. The file gate
+re-reads `/channels` on each call, and there is no availability cache. The marker is therefore beside
+the file gate.
 
-## How the three layers coordinate
+- On a watchdog death, the server records the dead instance's identity as **declared-dead**. That
+  identity is the `/channels` entry's `epoch`. `epoch` is the connection nonce that the Figma plugin
+  mints on each `register` or reconnect
+  ([[figma-bridge/docs/specs/request-envelope|request-envelope.md]]). The registry republishes `epoch`
+  on the entry at every register ([[figma-bridge/docs/specs/overview|overview.md]]). The server also
+  removes the file from its joined set. The **file gate** then returns `DISCONNECTED` for that file.
+  The Figma plugin was live and then died. The gate does not return `WRONG_FILE`, which is for a
+  `fileKey` that was never available. The gate returns `DISCONNECTED` only while the current
+  `/channels` entry's `epoch` still matches the declared-dead value. There is no auto-join and no
+  re-probe. Both `epoch` and `connectedAt` are `ChannelInfo` fields on the entry the gate reads. The
+  marker keys on `epoch`, because a register is exactly what refreshes `epoch`.
+- The marker keys on the instance's connection, not on the channel. This choice is load-bearing. A
+  saved file's channel id is deterministic (`file-<fileKey>`). A reconnect therefore reuses the same
+  channel and overwrites the `/channels` entry in place. The entry never disappears. A channel-string
+  marker would therefore stick. It would wrongly return `DISCONNECTED` for the healthy reopened
+  Figma plugin.
+- **What clears it.** Three paths clear the marker. Each one is a change in the published connection
+  identity.
+  - **Reconnect.** The returning Figma plugin re-registers and publishes a fresh `epoch`. The entry
+    then no longer matches the declared-dead value, so the marker self-clears the instant a fresher
+    instance registers. This is true whether that register creates the entry, or rebinds an entry
+    that the server still kept open.
+  - **Clean close.** The registry entry is bound to the socket of the Figma plugin that registered
+    ([[figma-bridge/docs/specs/overview|overview.md]]). A `leave` frame or a socket `close` therefore
+    removes the entry outright. Nothing is left to match.
+  - **Heartbeat reap.** For an idle death with no reconnect, the heartbeat reaps the entry. The marker
+    then becomes moot.
+
+  A declared-dead `epoch` that matches no current entry is inert, not a false positive. With no entry
+  the file is not available at all, and the gate answers on that basis.
+- The server does not tell the relay to reap. The relay's heartbeat owns its own registry. That
+  is clean layering (**principle 1**). The marker is only the server's fast-fail bridge. It bridges watchdog
+  detection, which is instant, and one of two later events. Those events are a reconnect,
+  which clears the marker, and a heartbeat reap, which takes about one interval.
+
+This design also corrects the **presence block**. Once the heartbeat reaps the file from `/channels`,
+the block stops listing the file and reports it in `recently_offline`
+([[figma-bridge/docs/specs/plugin-presence|plugin-presence.md]]). The shorter heartbeat makes that
+correction prompt for an idle file. The marker makes it prompt for a file the agent just touched.
+
+### Heartbeat interval
+
+Serves intent 6.
+
+[[figma-bridge/docs/specs/overview|overview.md]] owns the availability-registry heartbeat. That
+heartbeat is a **ws-transport** ping/pong, and the socket layer answers it. It therefore detects a
+silently-dead idle Figma plugin that the watchdog never probes, because no command was in flight.
+This spec sets its interval to 10 seconds. Worst-case idle detection is about two missed ticks, or
+about 20s. The cost is one tiny transport ping per
+connection every 10s, which is negligible. This interval is the one lever that covers an idle death
+uniformly, because it needs nothing from the peer.
+
+### How the three layers coordinate
+
+Serves intents 1, 5 and 6.
 
 ```mermaid
 flowchart TB
@@ -199,43 +252,61 @@ flowchart TB
 ```
 
 - **Graceful close** → `leave` frame → instant.
-- **Fire-on-dead-file** → watchdog → `DISCONNECTED` in seconds; the marker keeps it fast until the
-  heartbeat reaps.
-- **Idle death** → heartbeat (10s) → reaped within ~one to two intervals.
+- **A command on a dead file** → watchdog → `DISCONNECTED` in seconds. The marker keeps the failure
+  fast until the heartbeat reaps the entry.
+- **Idle death** → heartbeat (10s) → reap within about one to two intervals.
 
-The layers are complementary, not redundant: the `leave` frame is prompt but only fires on a graceful
-close; the watchdog is prompt but only for a file with a command in flight; the heartbeat covers
-everything else but is the slowest. Together they make "the plugin is gone" reach the agent *fast* on
-every path.
+The layers are complementary, not redundant. The `leave` frame is prompt, but it fires only on a
+graceful close. The watchdog is prompt, but it covers only a file with a command in flight. The
+heartbeat covers everything else, but it is the slowest layer. Together they make "the Figma plugin is
+gone" reach the agent fast on every path.
 
-## Design constraints
+### Design constraints
 
-Figma / architecture facts that shape this design:
+Serves intents 1, 2 and 6.
 
-- **The plugin is two JS contexts** — main thread (`figma.*`, the command handlers) and UI iframe (the
-  WebSocket). A slow command blocks the main thread; the iframe stays responsive. This is *why* the
-  `ping` must be answered by the UI iframe, not the main thread.
-- **The relay is a dumb transport (B1).** It forwards `message` frames to channel members without
-  interpreting the command — so the app-level `ping` rides through like any command; only the plugin UI
-  and the server give it meaning.
-- **The transport heartbeat is a separate mechanism** — the relay's ws-level `ping()`/`pong` is answered
-  by the socket layer, independent of the plugin's JS, and detects idle deaths. The *app-level* `ping`
-  (this spec) is a different thing: it proves the *plugin UI* is alive and is correlated by `requestId`.
-- **Each command carries its own timeout** — the 30s default, with slow ops like `export` / large
-  `create_tree` overriding to a larger value ([[figma-bridge/docs/specs/overview|overview.md]]). The
-  watchdog preserves **whatever timeout the command carries** — it never shortens it — and adds no
-  per-command tuning of its own.
-- **A silently-dead peer sends nothing** — no `leave`, no clean close. The only way to detect it is a
-  probe that times out (the watchdog's `ping`, or the heartbeat). Detection latency is therefore bounded
-  below by the probe cadence — it cannot be zero.
+These Figma facts and architecture facts shape this design:
 
-## Limitations (honesty — T7)
+- The Figma plugin is two JS contexts. The Figma plugin's sandbox runs `figma.*` and the command
+  handlers. The Figma plugin's UI iframe holds the WebSocket. A slow command blocks the sandbox, and
+  the UI iframe stays responsive. This is why the UI iframe must answer the `ping`, and the sandbox
+  must not.
+- The relay is a dumb transport (principle 1). It forwards `message` frames to channel members without
+  interpreting the command. The app-level `ping` therefore rides through like any command. Only the
+  Figma plugin's UI iframe and the server give it meaning.
+- The transport heartbeat is a separate mechanism. The socket layer answers the relay's ws-level
+  `ping()`/`pong`, independent of the Figma plugin's JS. That mechanism detects an idle death. The
+  app-level `ping` in this spec is a different thing. It proves the Figma plugin's UI iframe is
+  alive, and the server correlates it by `requestId`.
+- Each command carries its own timeout. The default is 30s. A slow operation such as `export` or a
+  large `create_tree` overrides the default to a larger value
+  ([[figma-bridge/docs/specs/overview|overview.md]]). The watchdog keeps whatever timeout the command
+  carries, and never shortens it. The watchdog adds no per-command tuning of its own.
+- **A silently-dead peer sends nothing:** no `leave`, no clean close. The only way to detect it is a
+  probe that times out. That probe is the watchdog's `ping` or the heartbeat. The probe cadence
+  therefore bounds detection latency from below. The latency cannot be zero.
 
-- **Watchdog covers only in-flight commands.** A plugin that dies while the agent is *not* acting on it
-  is caught by the heartbeat (~10–20s), not the watchdog. That is the intended division of labour.
-- **An irreducible first-fire window.** The very first command after a silent death still waits the grace
-  window plus a probe cycle before failing — a few seconds, not instant. There is no way to fail *before*
-  probing a peer that looks connected.
-- **Best-effort, not a guarantee.** The watchdog reduces the hang; it does not replace the loud
-  `DISCONNECTED` that is the real guard. A pathological plugin that answers pings but never answers the
-  real command would still ride its full command timeout — correctly, since by the ping it *is* alive.
+### Limitations (honesty — principle 10)
+
+Serves intents 1 and 2.
+
+- The watchdog covers only an in-flight command. The heartbeat catches a Figma plugin that dies
+  while the agent is not acting on it. The heartbeat needs about 10 to 20 seconds. The watchdog does
+  not catch such a death. That is the intended division of labour.
+- **An irreducible first-fire window.** The very first command after a silent death still waits for the
+  grace window and one probe cycle. It fails only after that wait, which is a few seconds, not
+  instant. There is no way to fail before a probe of a peer that looks connected.
+- **Best-effort, not a guarantee.** The watchdog reduces the hang. It does not replace the loud
+  `DISCONNECTED` that is the real guard. Consider a pathological Figma plugin that answers pings and
+  never answers the real command. It would still ride its full command timeout. That is correct,
+  because by the ping it is alive.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `(cd packages/server && bun test test/figma-client.test.ts -t 'command-liveness watchdog')` (intents 1, 2, 3 and 4).
+- [ ] `(cd packages/server && bun test test/figma-client.test.ts -t 'mock plugin: ping')` (intent 2).
+- [ ] `(cd packages/server && bun test test/figma-client.test.ts -t 'isInstanceDead')` (intent 5).
+- [ ] `(cd packages/server && bun test test/tools/shared.test.ts -t 'declared this instance dead')` (intent 5).
+- [ ] `(cd packages/relay && bun test test/relay.test.ts -t 'relay heartbeat default|evicts a client that misses a heartbeat')` (intent 6).

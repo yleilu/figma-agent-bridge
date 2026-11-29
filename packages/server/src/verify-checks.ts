@@ -12,7 +12,7 @@
 //     relay, proving the harness MECHANICS + that every check passes at the
 //     CONTRACT level (shape/fields/no-crash/cleanup) the mock can model.
 //
-// Honesty (T7): a check that cannot be proven in the current context (e.g.
+// Honesty (principle 10): a check that cannot be proven in the current context (e.g.
 // create_image needs the plugin's networkAccess; swap_component remote needs a
 // library) returns ok:true with skipped:true + a reason — never a false pass.
 // Each check tracks the node ids it created so verify-live.ts can delete them.
@@ -135,7 +135,7 @@ export type Check = {
 const text = (r: ToolResult): string =>
   r.content[0]?.text ?? ''
 
-// A handler that returned the typed error envelope is a hard failure (T7
+// A handler that returned the typed error envelope is a hard failure (principle 10
 // surfaces errors). Every handler in tools/ now emits the {error, code}
 // envelope (error-envelope-guard.test.ts holds the line), so the bare-text
 // fallback this OR once carried is gone.
@@ -347,7 +347,7 @@ const tier1: Check[] = [
       // fill as a var(...) wrapper atom; the mock returns its card fixture
       // (whose fill DOES carry a var:123 binding) — so in both cases the
       // round-trip read is exercised. We assert the read succeeds + the bind
-      // call did not error (paint binding is feature-detected, T7).
+      // call did not error (paint binding is feature-detected, principle 10).
       const node = await handleGetNode(
         { nodeId: frame.id, depth: 0 },
         client,
@@ -457,7 +457,7 @@ const tier1: Check[] = [
       }
       const hasPage = data.currentPage !== undefined
       const hasViewport = data.viewport !== undefined
-      // Live context is best-effort (T4) — degrades, doesn't throw. We report
+      // Live context is best-effort (principle 7) — degrades, doesn't throw. We report
       // honestly which fields the plugin populated.
       return pass(
         `connected; currentPage=${hasPage ? 'yes' : 'absent'} viewport=${hasViewport ? 'yes' : 'absent'} selection=${Array.isArray(data.selection) ? String((data.selection as unknown[]).length) : 'absent'}`,
@@ -633,7 +633,7 @@ const tier1: Check[] = [
       if (typeof data.hash === 'string') {
         return pass(`create_image(url) → hash ${data.hash}`)
       }
-      // No hash + warnings = T7 degrade (network/feature unavailable). On the
+      // No hash + warnings = principle 10 degrade (network/feature unavailable). On the
       // live plugin the usual cause is a missing manifest networkAccess or no
       // network — report it HONESTLY as a SKIP, not a pass.
       const warnings = (data.warnings ?? []) as string[]
@@ -716,7 +716,7 @@ const tier2: Check[] = [
       // Find an instance to drive. We use get_components to confirm the DS read
       // works, then look for an INSTANCE via search. If none exists in the live
       // doc, this honestly SKIPs (instances require an existing component).
-      // T10 — the DEFAULT call (no includeRemote) is BOUNDED and LOCAL-ONLY: the
+      // Principle 13 — the DEFAULT call (no includeRemote) is BOUNDED and LOCAL-ONLY: the
       // O(document) all-instances remote-discovery scan that timed out live is
       // opt-in (includeRemote=true). So the default returns the cheap local
       // component/set scan, paged server-side into the {results, truncated}
@@ -727,7 +727,7 @@ const tier2: Check[] = [
       // conflicting variants → "Component set for node has existing errors")
       // must NOT sink the whole read. It must surface as neither a hard {error}
       // nor the generic "Unexpected response from plugin"; instead the good
-      // components return alongside a warnings[] entry naming the bad set (T7).
+      // components return alongside a warnings[] entry naming the bad set (principle 10).
       if (isError(comps)) {
         return fail(`get_components: ${text(comps)}`)
       }
@@ -743,12 +743,12 @@ const tier2: Check[] = [
           `get_components: expected a results[] envelope, got ${compsText}`,
         )
       }
-      // T10 — the default read is BOUNDED: every list read carries a `truncated`
+      // Principle 13 — the default read is BOUNDED: every list read carries a `truncated`
       // flag (and an opaque `cursor` only when truncated). A missing/non-boolean
       // `truncated` means the bounding envelope was lost — fail loudly.
       if (typeof compsYaml.truncated !== 'boolean') {
         return fail(
-          `get_components: expected a bounded {results, truncated} envelope (T10), got ${compsText}`,
+          `get_components: expected a bounded {results, truncated} envelope (principle 13), got ${compsText}`,
         )
       }
       const compsWarnings = (compsYaml.warnings ??
@@ -1607,7 +1607,7 @@ const tier3: Check[] = [
     },
   },
   {
-    // transform_group (M15): T7-gated — figma.transformGroup is a niche API
+    // transform_group (M15): gated (principle 10) — figma.transformGroup is a niche API
     // added in @figma/plugin-typings 1.130.0 (repo pins 1.123.0). Runtime
     // absence is the EXPECTED outcome for live verification. The mock always
     // succeeds here (no feature-detect in the mock); the check records a
@@ -1615,7 +1615,7 @@ const tier3: Check[] = [
     id: 'T3.transform_group',
     tier: 3,
     tools: ['transform_group'],
-    name: 'transform_group: LINEAR repeat via mock (T7-gated — live-verify required)',
+    name: 'transform_group: LINEAR repeat via mock (principle 10 gate — live-verify required)',
     run: async client => {
       const created: string[] = []
       // Create two rectangles to use as source nodes.
@@ -1863,7 +1863,7 @@ const tier3: Check[] = [
         }
       }
 
-      // delete_styles: remove the style we just created (T1 teardown).
+      // delete_styles: remove the style we just created (principle 4 teardown).
       const del = await handleDeleteStyles(
         { styles: [{ id: styleId }] },
         client,
@@ -1920,7 +1920,7 @@ const tier3: Check[] = [
           nodeIds: created,
         }
       }
-      // set_reactions/set_annotations are feature/editor-gated (T7): they must
+      // set_reactions/set_annotations are feature/editor-gated (principle 10): they must
       // degrade-with-warning, never error.
       const reac = await handleSetReactions(
         { nodeId: frame.id, reactions: [] },

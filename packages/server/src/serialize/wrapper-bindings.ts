@@ -17,7 +17,7 @@
 //                grid, each with its own async setter.
 //
 // A field with no route in either handler is NOT invented here: the literal is
-// written and one warning says the binding was not (T7).
+// written and one warning says the binding was not (principle 10).
 
 import type {
   NodeSpecPatch,
@@ -181,7 +181,7 @@ const isPerCornerRadius = (
  *
  * `warnings` is the same optional sink `specToFigma` threads: a wrapper on a
  * field this surface cannot bind is reported there and the literal is written
- * anyway (T7) — a missing route costs a binding, never the write.
+ * anyway (principle 10) — a missing route costs a binding, never the write.
  */
 export const collectWrapperBindings = (
   spec: NodeSpecPatch,
@@ -318,7 +318,7 @@ export const collectWrapperBindings = (
   // back as four individualStrokeWeights entries aliasing one variable), so
   // binding a per-side atom would square the tuple it just applied and turn
   // `stroke([0,0,1,0])` — a bottom rule — into a full box. Geometry wins, and
-  // the loss is announced (T7).
+  // the loss is announced (principle 10).
   const strokeWrapper = wrapperOf(spec.stroke)
   if (
     strokeWrapper !== undefined &&
@@ -337,7 +337,7 @@ export const collectWrapperBindings = (
   // (live-verified — it reads back as rectangleCornerRadii ×4), so binding a
   // per-corner atom would square the corners the tuple says are different. The
   // read already collapsed WHICH corner was bound, so there is nothing faithful
-  // to restore — geometry wins, and the loss is announced (T7).
+  // to restore — geometry wins, and the loss is announced (principle 10).
   const radiusWrapper = wrapperOf(spec.radius)
   if (
     radiusWrapper !== undefined &&

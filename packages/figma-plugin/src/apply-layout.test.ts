@@ -391,7 +391,7 @@ test('I56: a runtime that refuses both mechanisms is named, not hidden', () => {
 })
 
 test('GRID feature-detect: absent gridRowCount property → no throw, no assignment', () => {
-  // Simulate a runtime that does NOT support gridRowCount (T7 degrade).
+  // Simulate a runtime that does NOT support gridRowCount (principle 10 degrade).
   // makeFrame() has no gridRowCount so 'gridRowCount' in frame is false.
   const frame = makeFrame()
   expect(() =>

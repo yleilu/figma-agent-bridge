@@ -9,7 +9,7 @@ export const APP_VERSION: string = pkgVersion
 
 export const DEFAULT_PORT = 18080
 
-// major.minor of a semver string — the compat key for the version handshake (B2).
+// major.minor of a semver string — the compat key for the version handshake (principle 2).
 // A patch difference is tolerated; a minor/major difference is a breaking change.
 export const majorMinor = (v: string): string =>
   v.split('.').slice(0, 2).join('.')

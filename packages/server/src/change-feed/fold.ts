@@ -177,7 +177,7 @@ export const foldEntry = (
     // NARROWED to what the record reports on: the names it shares with `props`,
     // plus any structural literal it holds. A property in `mine` that no
     // foreign run overwrote raises no question, so naming it would spend tokens
-    // to say nothing (T4).
+    // to say nothing (principle 7).
     const reported = new Set(out.props ?? [])
     const mine = sorted(entry.mine).filter(
       n => STRUCTURAL.has(n) || reported.has(n),
@@ -249,7 +249,7 @@ export type Hotspots = {
  * asserted here rather than assumed, because a map whose numbers do not
  * reconcile is a map a reader cannot act on.
  *
- * NO SEMANTIC SUMMARISING (B1): it buckets by ancestor id and counts.
+ * NO SEMANTIC SUMMARISING (principle 1): it buckets by ancestor id and counts.
  * "142 changes under 12:7" is a fact; "the header was redesigned" is an
  * interpretation the feed does not make.
  */

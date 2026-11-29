@@ -155,7 +155,7 @@ export const createFigmaClient = (
     watchdog?.maxMisses ?? WATCHDOG_MAX_MISSES
   let ws: WebSocket | null = null
   let disconnected = false
-  // Joined files: fileKey → channel. One socket, many channels (B3 multi-file).
+  // Joined files: fileKey → channel. One socket, many channels (principle 3 multi-file).
   const joined = new Map<string, string>()
   // Watchdog-declared-dead instances: fileKey → the dead instance's epoch
   // (connection-liveness.md — keyed on epoch, NOT connectedAt: epoch is minted

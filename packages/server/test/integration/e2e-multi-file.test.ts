@@ -77,7 +77,7 @@ describe('two files from one client (per-call fileKey routing)', () => {
   it('a command stamped for the WRONG file is refused by the identity guard', async () => {
     // Simulate a STALE fileKey→channel mapping: bind fk-a to file-b's channel.
     // The delete for fk-a then sends on file-b's channel stamped meta.fileKey=fk-a,
-    // but plugin B's own fileKey is fk-b → the identity guard refuses (B3
+    // but plugin B's own fileKey is fk-b → the identity guard refuses (principle 3
     // defense-in-depth: a stale registry entry can never mis-write file B).
     const stale = createFigmaClient(WS)
     await stale.joinChannel('file-b', 'fk-a')

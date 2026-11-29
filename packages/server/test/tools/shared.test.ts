@@ -133,7 +133,7 @@ describe('renderers', () => {
   })
 })
 
-// A healthy connected file reports the current APP_VERSION (passes the B2 gate);
+// A healthy connected file reports the current APP_VERSION (passes the principle 2 gate);
 // the skew test below overrides version explicitly.
 const info = (
   channel: string,
@@ -325,7 +325,7 @@ describe('requireFile', () => {
     expect(joinedWith).toEqual(['sess-9', 'sess-9'])
   })
 
-  it('refuses a version-skewed plugin (B2) AND pushes version-mismatch, BEFORE joining', async () => {
+  it('refuses a version-skewed plugin (principle 2) AND pushes version-mismatch, BEFORE joining', async () => {
     // ChannelInfo has a `version?: string` field; a skewed value → INCOMPATIBLE.
     const skewed: ChannelInfo = {
       channel: 'ch-old',
@@ -496,7 +496,7 @@ const registerRawRF = async (
   )
   ws.send(JSON.stringify({ type: 'join', channel }))
   await Bun.sleep(20)
-  // Register with the current APP_VERSION so requireFile's B2 gate passes.
+  // Register with the current APP_VERSION so requireFile's principle 2 gate passes.
   ws.send(
     JSON.stringify({
       type: 'register',

@@ -9,7 +9,7 @@
 // `bindPaintField` / `bindNodeField` / `applyStyleField` too, so an inline
 // binding and an explicit one cannot drift apart or degrade differently.
 //
-// Every function here degrades (T7): a name that resolves to nothing, a field
+// Every function here degrades (principle 10): a name that resolves to nothing, a field
 // the node cannot bind, an API this Figma version lacks — each pushes ONE
 // warning and returns. The literal is already on the node; a missing binding
 // must never cost the write.
@@ -96,7 +96,7 @@ const PAINT_FIELDS = new Set(['fills', 'strokes'])
 
 export type PaintBindDeps = {
   /**
-   * figma.variables.setBoundVariableForPaint — feature-detected (T7): paint
+   * figma.variables.setBoundVariableForPaint — feature-detected (principle 10): paint
    * fields are not VariableBindableNodeFields, so they bind through this and
    * the array is re-assigned.
    */
@@ -253,7 +253,7 @@ const bindGradientStop = (
     )
     return
   }
-  // T7 — the verify. A runtime that drops the field accepts the assignment and
+  // Principle 10 — the verify. A runtime that drops the field accepts the assignment and
   // says nothing, so the reply would report a token the file does not hold.
   const landed = stopsOf(
     (node[field] as unknown[] | undefined)?.[index],
@@ -390,7 +390,7 @@ export const bindPaintField = (
  * given `{gap: 16}` keeps reading `var(space/16)16` — so there has to be a way
  * to say "no token here" that is not a write of a value. Figma spells it
  * `setBoundVariable(field, null)`; this is the only caller of that spelling, and
- * it degrades like every other binding route (T7) rather than throwing.
+ * it degrades like every other binding route (principle 10) rather than throwing.
  *
  * Scalar fields only. `fills`/`strokes` bind per PAINT and are refused by the
  * caller, which can say something more useful about them.
@@ -430,7 +430,7 @@ export const bindNodeField = (
   const bindable = node as {
     setBoundVariable?: (f: string, v: unknown) => void
   }
-  // Feature-detect/warn (T7): degrade, never throw.
+  // Feature-detect/warn (principle 10): degrade, never throw.
   if (typeof bindable.setBoundVariable !== 'function') {
     warnings.push(
       'setBoundVariable unavailable in this Figma version; binding skipped',
@@ -546,7 +546,7 @@ const statedLiteral = (
 /**
  * Report a token whose value contradicts the literal written beside it (B66).
  *
- * A warning, never a refusal (T7): the binding lands either way, and the caller
+ * A warning, never a refusal (principle 10): the binding lands either way, and the caller
  * is told what the node will actually render.
  */
 const warnOnValueMismatch = async (
@@ -749,7 +749,7 @@ export type BindingLookupLoaders = {
  *
  * A binding names a token, and only an enumeration turns a name into the
  * object Figma binds — so the enumeration is cached: a 100-node create_tree
- * that reuses eight tokens (the house style, T9) pays for one scan, not one
+ * that reuses eight tokens (the house style, principle 12) pays for one scan, not one
  * per node.
  *
  * One scan per dispatch is also all that is CORRECT to do: `reset()` runs at
@@ -822,7 +822,7 @@ export const createBindingLookups = (
             collectionNames[c.id] = c.name
           }
         } catch {
-          // T7 — a collection this runtime will not enumerate is named by id.
+          // Principle 10 — a collection this runtime will not enumerate is named by id.
         }
       }
     }

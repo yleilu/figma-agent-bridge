@@ -59,7 +59,7 @@ describe('resolveTarget', () => {
     expect(r).toEqual({ ok: false, reason: 'ambiguous' })
   })
 
-  it('does NOT auto-select the sole file when no target is given (B3)', () => {
+  it('does NOT auto-select the sole file when no target is given (principle 3)', () => {
     expect(resolveTarget([A], {})).toEqual({
       ok: false,
       reason: 'unspecified',

@@ -76,7 +76,7 @@ const ALLOW_LIST: Record<string, string> = {
   // No top-level allow-list entry needed for `component`.
 
   // `overrides` is emitted as-is (out.overrides = spec.overrides); the plugin
-  // apply is deferred (T7 degrade note in node-spec-writer.ts header).
+  // apply is deferred (principle 10 degrade note in node-spec-writer.ts header).
   // No asymmetry — it IS in the payload.
 
   // `exportSettings` is emitted as-is; the plugin apply is deferred.
@@ -111,10 +111,10 @@ const ALLOW_LIST: Record<string, string> = {
   // M13 — `explicitVariableModes` is a READ map ({collectionId: modeId})
   // populated by plugin export enrichment; its WRITE equivalent is
   // bind_variable's `mode` param (one collection per call). The field must
-  // not be emitted by specToFigma (T8 — node↔collection relation stays out
+  // not be emitted by specToFigma (principle 11 — node↔collection relation stays out
   // of the appearance grammar; write is via bind_variable, not node-spec).
   explicitVariableModes:
-    'read-only map populated by plugin export enrichment; write is via bind_variable mode param (documented read-map/write-one asymmetry, T8)',
+    'read-only map populated by plugin export enrichment; write is via bind_variable mode param (documented read-map/write-one asymmetry, principle 11)',
 
   // `componentPropertyReferences` is a READ-ONLY projection populated by the
   // plugin's exportNodeDocument enrichment. It maps component property name →

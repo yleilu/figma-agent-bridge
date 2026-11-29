@@ -19,60 +19,98 @@ related:
 
 # Component Index
 
-> Governed by [[figma-bridge/docs/principles|the principles]] (**T1** symmetry, **T6/T7** honest
-> capability, **T10** bounded reads). Tool contracts are authoritative in
-> [[figma-bridge/docs/specs/tool-surface|tool-surface.md]]; this spec defines the design it absorbs.
-> The [[figma-bridge/docs/specs/team-library-registry|Team-Library Registry]] layers on this engine to
-> add published-library search.
+## Requirements
 
-## Overview
+### Purpose
+This spec defines the per-file component index: how an agent finds a local component fast in a
+file with thousands of components, and how the index stays cached and current.
 
-The agent finds the right component fast in files with thousands of components, without re-scanning the
-document per query or dumping the catalog into context. A per-file **component index** — cached,
-searchable, and kept current — is maintained over the file's **local** components.
+### Intent
+1. `search_components` must return a bounded top-N result from a cached per-file index, scoped to
+   one `fileKey`, with no re-scan of the document for each query.
+2. The search must only match and return. It must apply no custom ranking, and the agent makes the
+   final choice.
+3. A search result must carry the index state (`warm`, `stale`, `building` or `cold`), so that the
+   agent never reads an empty result as a file with no components.
+4. The index must stay in agreement with the document. A change to a local component, also a
+   change that the agent makes, must mark the index `stale` until the server re-projects it.
+5. The on-disk cache must never serve records built for a different record shape or index
+   configuration.
+6. The index must hold only the local components of a file (`COMPONENT` and `COMPONENT_SET`),
+   never instances.
 
-## Scope
+## Design
 
-**Covers:** the local component index — search, cache, and freshness.
+This spec obeys [[figma-bridge/docs/principles|the principles]], **principle 4** for symmetry, **principles 9 and 10**
+for honest capability and **principle 13** for bounded reads.
+[[figma-bridge/docs/specs/tool-surface|tool-surface.md]] holds the authoritative tool contracts.
+This spec defines the design those contracts absorb. The
+[[figma-bridge/docs/specs/team-library-registry|Team-Library Registry]] layers on this engine. The
+registry adds published-library search.
+
+### Overview
+
+Serves intent 1.
+
+The agent reaches the right component fast in a file with thousands of components. The agent does
+not re-scan the document for each query. The agent does not dump the catalog into context. A
+per-file **component index** covers the file's local components. The index is cached,
+searchable, and kept current.
+
+### Scope
+
+Serves intent 6.
+
+**Covers:** the local component index: search, cache, and freshness.
 
 **Does not cover:**
-- **Team libraries** — the [[figma-bridge/docs/specs/team-library-registry|Team-Library Registry]]
+- **Team libraries.** The [[figma-bridge/docs/specs/team-library-registry|Team-Library Registry]]
   layers registered-library search on this engine.
-- **Semantic / embedding search**, cross-file node copy (the multi-file workspace foundation), styles &
-  variables indexes, and the content of the `context` field (a separate plugin_data workstream).
+- **Semantic / embedding search**, cross-file node copy, styles and variables indexes, and the
+  content of the `context` field. The multi-file workspace foundation owns cross-file node copy. A
+  separate plugin_data workstream owns the `context` field.
 
-## File identity & integration
+### File identity & integration
 
-- Each file is identified by **`figma.fileKey`**. It is exposed only when the manifest sets
-  `"enablePrivatePluginApi": true` — permitted because the plugin is distributed by **manifest import**
-  (the flag is rejected only on Community-published plugins). `figma.root.id` is `"0:0"` for every file
-  and is not a file identifier.
-- Every tool takes a **`fileKey`** (the canonical per-call file-identity param); the index and its
-  cache are keyed by `fileKey`. A
-  `fileKey` resolves to the plugin connected for that file; addressing **multiple** files concurrently is
-  provided by the **multi-file workspace foundation**, with which this subsystem integrates through
-  `fileKey`. The `fileKey` addressing model is owned by [[figma-bridge/docs/specs/overview|overview.md]];
-  its wire envelope by [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] (this spec is a
-  consumer of both).
-- The key the index is built and read under is the **addressable** file identity — the `synthKey`
-  (`fileKey ?? channel`) defined in [[figma-bridge/docs/specs/overview|overview.md]]. The staleness
-  push identifies its file the same way, so the **invalidation key is the build key**: an index built
-  for a never-saved file under its channel-derived key is reachable by the frame that marks it stale,
-  which is what makes an unsaved file's index invalidatable at all.
+Serves intents 1 and 4. The addressing serves [[figma-bridge/docs/specs/overview|overview.md]] intents 5 and 6.
 
-## Component taxonomy
+- **`figma.fileKey`** identifies each file. Figma exposes it only when the manifest sets
+  `"enablePrivatePluginApi": true`. That flag is permitted here, because the Figma plugin is
+  distributed by manifest import. Figma rejects the flag only on a Figma plugin published to
+  the Community. `figma.root.id` is `"0:0"` for every file, and it is not a file identifier.
+- Every tool takes a **`fileKey`**. It is the canonical file-identity param, one per call. The
+  server keys the index and its cache by `fileKey`. A
+  `fileKey` resolves to the Figma plugin connected for that file. The **multi-file workspace
+  foundation** provides addressing for several files at one time. This subsystem integrates with that
+  foundation through `fileKey`. [[figma-bridge/docs/specs/overview|overview.md]] owns the `fileKey`
+  addressing model. [[figma-bridge/docs/specs/request-envelope|request-envelope.md]] owns its wire
+  envelope. This spec is a consumer of both.
+- The index is built and read under the addressable file identity. That identity is the
+  `synthKey` (`fileKey ?? channel`), which [[figma-bridge/docs/specs/overview|overview.md]] defines.
+  The staleness push identifies its file the same way, so the invalidation key is the build key.
+  An index built for a never-saved file uses its channel-derived key. The frame that marks that
+  index stale reaches it under the same key. That is what makes an unsaved file's index
+  invalidatable at all.
+
+### Component taxonomy
+
+Serves intent 6.
 
 | Type | Definition |
 |---|---|
 | **Local component** | `COMPONENT` / `COMPONENT_SET` defined in this file — the indexed unit |
 | **Instance** | a placed node whose main resolves to a local component (a use of a local component) or a remote one (evidence of external use, handled by the registry) |
 
-Local components are indexed; instances are not indexed themselves but are how external usage is
-detected (see the registry).
+The index holds local components. It does not hold instances, but an instance is how external
+usage is detected (see the registry).
 
-## The index
+### The index
 
-### Record
+Serves intents 1 and 6.
+
+#### Record
+
+Serves intents 1 and 6.
 
 ```
 {
@@ -90,81 +128,96 @@ detected (see the registry).
 }
 ```
 
-`key` / `id` / `fileKey` / `signature` are returned but not primary search targets; `name` (with
-`description`, `context`) are.
+`key`, `id`, `fileKey` and `signature` are returned, but they are not primary search targets.
+`name`, `description` and `context` are the primary search targets.
 
-### Search — `search_components`
+#### Search — `search_components`
 
-- **Agent-only:** match and return; the agent's LLM makes the final choice. No custom ranking — the
-  search library's default ordering is surfaced as-is.
-- `search_components({ fileKey, query, type?, limit? })` → a bounded **top-N** (T10), scoped to
-  `fileKey`. Matching is **MiniSearch** multi-field (name, description, context) with prefix + fuzzy; the
-  agent re-queries with a synonym if needed.
-- The result is a **bounded ranked set, not a paginated list**: because ranking is per-query, there is
-  no stable position cursor — so unlike Rule-A list reads, `search_components` returns no `cursor`, and a
-  full set means "narrow the query," not "page again."
-- The result carries an **index state** — a deliberate extension of the list envelope (as
-  `get_reactions`/`get_annotations` extend it with `warnings?`) — so an empty result is never mistaken
-  for "the file has no components":
-  - `warm` — index current; results are authoritative.
-  - `stale` — the file changed since projection; results may lag (a refresh is in flight or pending).
-  - `building` — first projection in progress.
-  - `cold` — no index yet for this file; a build was triggered.
+Serves intents 1, 2 and 3.
 
-### Cache
+- **Agent-only:** the tool matches and returns. The agent's LLM makes the final choice. There is no
+  custom ranking. The result keeps the search library's default ordering.
+- `search_components({ fileKey, query, type?, limit? })` → a bounded **top-N** (principle 13), scoped to
+  `fileKey`. Matching is MiniSearch multi-field over name, description and context, with prefix
+  and fuzzy. The agent searches again with a synonym if needed.
+- The result is a bounded ranked set, not a paginated list. Ranking is per-query, so there is no
+  stable position cursor. `search_components` therefore returns no `cursor`, unlike a Rule-A list
+  read. A full set means "narrow the query," not "page again."
+- The result carries an **index state**. That state is a deliberate extension of the list envelope,
+  as `get_reactions` and `get_annotations` extend it with `warnings?`. The agent therefore never
+  mistakes an empty result for "the file has no components":
+  - `warm`. The index is current, and the results are authoritative.
+  - `stale`. The file changed since the projection, and the results may lag. A refresh is in flight
+    or pending.
+  - `building`. The first projection is in progress.
+  - `cold`. There is no index yet for this file, and the server started a build.
 
-Enumeration is cheap (`findAllWithCriteria` yields `{id, name, key}` without touching property
-definitions); the **per-component projection** (property/variant definitions) is the cost. Two distinct
-digests keep the cache honest **without ever projecting just to decide whether to project**:
+#### Cache
 
-- A **membership fingerprint** — a hash of the ordered `{id, name, key}` set, computed from the cheap
-  enumerate. It detects components **added / removed / renamed**, and is the gate for reconcile.
-- A per-component **content signature** — a digest of a component's projected definitions (property
-  names, types, default values, variant axes), computed as a **byproduct of projection** and stored on
-  the record. It detects whether a (re-)projected component actually changed, so an unchanged component
-  never churns the search index.
+Serves intents 1 and 5.
 
-The projected records are cached, keyed by `fileKey`. The serialized **MiniSearch index is the on-disk
-cache**, stamped with a version that covers both the record shape and the index config, so either change
-invalidates a stale cache. The store lives at
-**`~/.figma-agent-bridge/component-index/<sanitizeKey(fileKey)>.json`**, where `sanitizeKey` is the
-shared path sanitizer defined by the Change Feed
-([[figma-bridge/docs/specs/change-feed|change-feed.md]]). It returns a path **segment** with no
-extension — the `.json` is appended by the caller — so the one function serves both this file stem and
-the feed's sibling `changes/<sanitizeKey(fileKey)>/` directory name.
+Enumeration is cheap. `findAllWithCriteria` returns `{id, name, key}` without touching
+property definitions. The **per-component projection** of property and variant definitions is the
+cost. Two distinct digests keep the cache honest. Neither digest ever projects just to decide
+whether to project:
 
-The store **directory** is overridable by the `COMPONENT_INDEX_DIR` environment variable — when set it
-replaces `~/.figma-agent-bridge/component-index/` wholesale, so tests (and any caller wanting an
-isolated cache) can point the index at a throwaway location without touching the home directory.
+- A **membership fingerprint** is a hash of the ordered `{id, name, key}` set. The cheap enumerate
+  computes it. It detects an added, removed or renamed component, and it is the gate for reconcile.
+- A per-component **content signature** is a digest of a component's projected definitions. Those
+  definitions are property names, types, default values and variant axes. The projection computes
+  the signature as a byproduct and stores it on the record. It detects whether a projected or
+  re-projected component actually changed, so an unchanged component never churns the search index.
 
-### Freshness
+The server caches the projected records and keys them by `fileKey`. The serialized MiniSearch
+index is the on-disk cache. A version stamp covers both the record shape and the index config, so
+either change invalidates a stale cache. The store lives at
+**`~/.figma-agent-bridge/component-index/<sanitizeKey(fileKey)>.json`**. `sanitizeKey` is the shared
+path sanitizer that the Change Feed defines
+([[figma-bridge/docs/specs/change-feed|change-feed.md]]). It returns a path segment with no
+extension, and the caller appends the `.json`. The one function therefore serves both this file stem
+and the change feed's sibling `changes/<sanitizeKey(fileKey)>/` directory name.
 
-The index is built once (a full projection) and then kept current, cheapest-mechanism-first:
+The `COMPONENT_INDEX_DIR` environment variable overrides the store directory. When set, it
+replaces `~/.figma-agent-bridge/component-index/` wholesale. A test or any caller that wants an
+isolated cache can therefore point the index at a throwaway location. The home directory stays
+untouched.
+
+#### Freshness
+
+Serves intent 4. The own-write rule also serves [[figma-bridge/docs/specs/change-feed|change-feed.md]] intent 15.
+
+The server builds the index once with a full projection. It then keeps the index current,
+cheapest-mechanism-first:
 
 - **Live staleness signal.** While connected, a `documentchange` listener marks the file's index
-  **`stale`** when a `COMPONENT`/`COMPONENT_SET` (or a node within one) changes — a cheap signal, no
-  projection. The server then re-projects the affected components (before the next search, or eagerly
-  debounced). `documentchange` is a **nudge**, not the source of truth, so its exact granularity is not
-  load-bearing — correctness comes from re-projection. This path — `documentchange` → `index-stale` UI
-  message → `document_changed` frame → `markStale(fileKey)` — is **shared with the Change Feed**
-  ([[figma-bridge/docs/specs/change-feed|change-feed.md]]), which carries an all-types `changes[]` +
-  `epoch` on the same frame. The shared path is therefore **discriminated, not implicit**: frame arrival
-  is not the staleness signal, and `markStale` fires only when the frame's `params.indexStale === true`.
-  The `INDEX_STALE_TYPES` gate (`COMPONENT` / `COMPONENT_SET` / `INSTANCE`) lives **in the plugin** and
-  is untouched by the sharing — it is what computes that boolean — because the feed consumes **all**
-  change types while the index keeps re-projecting **only** on component edits. The flag is computed
-  **pre-filter**, over the raw `documentchange` batch, so the agent's *own* component writes still mark
-  the index stale even though the feed's self-write filter drops them from `changes[]`: staleness is the
-  index's agreement with the **document**, and the agent's writes change the document.
-- **Reconcile on connect.** A cheap membership enumerate diffed against the cache re-projects
-  **added / removed / renamed** components. A property-only edit made while the plugin was *closed* is
-  the one residual gap — closed by the live signal on reconnect or an explicit `reindex`.
-- **Mutation hooks.** Component-writing tools (`create_component`, `update_component`,
-  `combine_variants`, delete) mark the affected entries `stale`; they are re-projected on next read
-  rather than patched in place, since a tool's return omits some index fields.
+  `stale`. It marks the index when a `COMPONENT` or a `COMPONENT_SET` changes, and when a node
+  within one changes. The signal is cheap and runs no projection. The server then re-projects the
+  affected components, before the next search or eagerly debounced. `documentchange` is a nudge,
+  not the source of truth. Its exact granularity is therefore not load-bearing. Correctness comes
+  from re-projection. This path is `documentchange` → `index-stale` UI message →
+  `document_changed` frame → `markStale(fileKey)`. The path is shared with the Change Feed
+  ([[figma-bridge/docs/specs/change-feed|change-feed.md]]), which carries an all-types `changes[]`
+  and `epoch` on the same frame. The shared path is therefore discriminated, not implicit. Frame
+  arrival is not the staleness signal. `markStale` fires only when the frame's
+  `params.indexStale === true`. The Figma plugin holds the `INDEX_STALE_TYPES` gate
+  (`COMPONENT` / `COMPONENT_SET` / `INSTANCE`), and the sharing does not touch it. That gate is
+  what computes the boolean. The Figma plugin holds it because the change feed consumes all change types,
+  while the index re-projects only on a component edit. The flag is computed pre-filter, over the
+  raw `documentchange` batch. The agent's own component writes therefore still mark the index
+  stale, even though the change feed's self-write filter drops them from `changes[]`. Staleness is the
+  index's agreement with the document, and the agent's writes change the document.
+- Reconcile on connect. The server diffs a cheap membership enumerate against the cache. That
+  diff re-projects added, removed and renamed components. One residual gap stays: a property-only edit
+  made while the Figma plugin was closed. The live signal on reconnect closes that gap. An explicit
+  `reindex` also closes it.
+- **Mutation hooks.** A component-writing tool marks the affected entries `stale`. Those tools are
+  `create_component`, `update_component`, `combine_variants` and delete. The entries are re-projected
+  on the next read, not patched in place, because a tool's return omits some index fields.
 - **`reindex`.** An explicit full rebuild.
 
-## Tool surface
+### Tool surface
+
+Serves intents 1 and 3.
 
 Both tools take `fileKey` and obey `overview.md`'s `{error, code}` envelope.
 
@@ -173,13 +226,15 @@ Both tools take `fileKey` and obey `overview.md`'s `{error, code}` envelope.
 | `search_components` | `{fileKey, query, type?, limit?}` → `{results, indexState, truncated}` | `INVALID_PARAM` |
 | `reindex` | `{fileKey}` → force a full rebuild → `{indexState, count}` | `INVALID_PARAM` |
 
-- `search_components` is named to avoid collision with the `search` node-finder (T1: one
-  concept, one name). `get_components` is the underlying scan/projection primitive that feeds the index;
-  `search_components` reads the index.
-- `truncated: true` means more components matched than `limit` — refine the query (no cursor; see
-  Search).
+- `search_components` is named to avoid a collision with the `search` node-finder (principle 4: one
+  concept, one name). `get_components` is the underlying scan and projection primitive that feeds
+  the index. `search_components` reads the index.
+- `truncated: true` means that more components matched than `limit`. Refine the query. There is no
+  cursor (see Search).
 
-## Data flow
+### Data flow
+
+Serves intents 1 and 4.
 
 ```mermaid
 flowchart TB
@@ -198,15 +253,30 @@ flowchart TB
     Agent -->|reindex / search_components| Server
 ```
 
-## Design constraints
+### Design constraints
+
+Serves intents 1 and 5.
 
 Figma Plugin API facts that shape this design:
 
-- **`figma.fileKey` requires `enablePrivatePluginApi`** in the manifest — it is the only stable per-file
-  identifier (`figma.root.id` is `"0:0"` for every file).
-- The subsystem operates under the plugin's **full-document access** (the synchronous document-wide
-  `findAllWithCriteria` scans it builds on), not `documentAccess: 'dynamic-page'`.
-- A full `get_components` scan of a large file is on the order of **hundreds of components / seconds /
-  tens of thousands of tokens** — the reason the cache and top-N search exist.
-- **Enumeration is cheap; projection is expensive** — the cost split the membership-gated cache is built
-  around.
+- `figma.fileKey` requires `enablePrivatePluginApi` in the manifest. It is the only stable
+  per-file identifier. `figma.root.id` is `"0:0"` for every file.
+- The subsystem operates under the Figma plugin's **full-document access**, not
+  `documentAccess: 'dynamic-page'`. That access covers the synchronous document-wide
+  `findAllWithCriteria` scans it builds on.
+- A full `get_components` scan of a large file is on the order of hundreds of components, seconds,
+  and tens of thousands of tokens. That cost is the reason the cache and the top-N search exist.
+- Enumeration is cheap. Projection is expensive. The membership-gated cache is built around that
+  cost split.
+
+## Acceptance criteria
+
+Run each command from the repository root. Each command passes when it exits 0.
+
+- [ ] `(cd packages/server && bun test test/component-index/search-index.test.ts)` (intents 1 and 5).
+- [ ] `(cd packages/server && bun test test/component-index/manager.test.ts)` (intents 1, 3, 4 and 5).
+- [ ] `(cd packages/server && bun test test/component-index/store.test.ts)` (intent 5).
+- [ ] `(cd packages/server && bun test test/component-index/record.test.ts)` (intent 6).
+- [ ] `(cd packages/server && bun test test/tools/component-index.test.ts)` (intents 1 and 3).
+- [ ] `(cd packages/server && bun test test/tools/document-changed.test.ts -t 'marks the index stale')` (intent 4).
+- [ ] `search_components` returns the matches in the default MiniSearch order. The server adds no ranking step of its own (intent 2).

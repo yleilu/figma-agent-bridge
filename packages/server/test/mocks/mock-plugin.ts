@@ -1321,7 +1321,7 @@ export const createMockPlugin = (
       }
     }
     // applyPostAppendProperties' share: sizing, which is exactly the field a
-    // non-auto-layout parent refuses (T7 degrade, warn and continue).
+    // non-auto-layout parent refuses (principle 10 degrade, warn and continue).
     const slotWarnings: string[] = []
     if (Array.isArray(spec.sizing)) {
       const [h, v] = spec.sizing as string[]
@@ -1378,7 +1378,7 @@ export const createMockPlugin = (
     if (Object.keys(boundNames).length > 0) {
       node.bindingNames = { variables: boundNames }
     }
-    // warn-on-no-op (T7), mirroring the plugin's capabilityWarnings over a
+    // warn-on-no-op (principle 10), mirroring the plugin's capabilityWarnings over a
     // SLOT: SlotNode extends DefaultFrameMixin, so it carries layout / fills /
     // strokes / effects / opacity / radius / clipsContent and NOT these four.
     for (const key of [
@@ -1498,7 +1498,7 @@ export const createMockPlugin = (
         ]
         break
 
-      // set_selection: model the real plugin's resolution + T7 honesty. An id
+      // set_selection: model the real plugin's resolution + principle 10 honesty. An id
       // prefixed `missing:` does not resolve (skipped); `xpage:` resolves but
       // lives on another page (cross-page degrade — warned, NOT thrown); the
       // rest select. selectedCount is the count actually selected, and dropped
@@ -1736,7 +1736,7 @@ export const createMockPlugin = (
       // fabricated `library` — a remote instance carries no library identity,
       // only `key` is honest). `properties` is the SAME {id,name,type,defaultValue,
       // variantOptions?} array shape + key update_component emits (read == write,
-      // T2): each entry's `id` is the CANONICAL property id and `name` is the
+      // principle 5): each entry's `id` is the CANONICAL property id and `name` is the
       // part before "#".
       case 'get_components': {
         const goodSet = {
@@ -1773,7 +1773,7 @@ export const createMockPlugin = (
             Disabled: false,
           },
         }
-        // T10 (the live timeout fix): the remote/library scan walks EVERY
+        // Principle 13 (the live timeout fix): the remote/library scan walks EVERY
         // instance's mainComponent — O(document) — and the real plugin SKIPS it
         // entirely unless includeRemote is set. Model that faithfully: default
         // (includeRemote falsy) → remote is empty (no scan ran); includeRemote
@@ -1858,7 +1858,7 @@ export const createMockPlugin = (
       // namespace. Faithful to the real plugin: a `degrade:` nodeId models a
       // node-not-found degrade — empty pluginData + a 'Node not found' warning
       // (RESOLVES, never a WS reject), so the warnings-forwarding branch is
-      // exercised over the relay (T7).
+      // exercised over the relay (principle 10).
       case 'get_plugin_data': {
         const pdNodeId = cmd.params?.nodeId as string
         if (pdNodeId?.startsWith('degrade:')) {
@@ -1881,7 +1881,7 @@ export const createMockPlugin = (
 
       // get_annotations: happy path (Rule A). Faithful to the real plugin:
       //   • an explicit, unresolvable nodeId (`degrade:` prefix) RESOLVES to a
-      //     {results:[], warnings:['Node not found: …']} not-found degrade (T7);
+      //     {results:[], warnings:['Node not found: …']} not-found degrade (principle 10);
       //   • per-node nodeId TAGGING happens ONLY on a selection-based multi-read
       //     (NO explicit nodeId, 2+ selected nodes) — the plugin tags each
       //     annotation with its source node so the flat result stays
@@ -1935,7 +1935,7 @@ export const createMockPlugin = (
       // applies match + fields + limit + cursor. We echo a small mixed-type
       // candidate set so e2e can exercise the server-side match (incl. type
       // array) and pagination. Faithful to the real plugin: an unresolvable
-      // scope=node/page qualifier returns {error} (T7), not a zero-match.
+      // scope=node/page qualifier returns {error} (principle 10), not a zero-match.
       case 'search': {
         const searchScope =
           (cmd.params?.scope as string) || 'document'
@@ -2330,7 +2330,7 @@ export const createMockPlugin = (
           : unIncompat
             ? 'SLICE'
             : 'FRAME'
-        // B6 (T7 honesty): DOCUMENT node — name is read-only in the plugin API.
+        // B6 (principle 10 honesty): DOCUMENT node — name is read-only in the plugin API.
         // Mirror the real plugin guard: warn and skip (do NOT echo spec.name).
         if (unIsDoc && spec.name !== undefined) {
           unWarnings.push(
@@ -2516,7 +2516,7 @@ export const createMockPlugin = (
               entry.modeName !== undefined &&
               entry.modeName.startsWith('degrade:')
             ) {
-              // unknown-mode degrade: warn (not error), per T7
+              // unknown-mode degrade: warn (not error), per principle 10
               bvWarnings.push(
                 'unknown mode "' +
                   entry.modeName +
@@ -2605,7 +2605,7 @@ export const createMockPlugin = (
       // spec back for serialization assertions, and mirror the real plugin's
       // {id,name,type,warnings} reply.
       //
-      // M2b T7 instance-lock wrap: a parentId prefixed `badparent:` models a
+      // M2b principle 10 instance-lock wrap: a parentId prefixed `badparent:` models a
       // non-SLOT instance descendant whose appendChild Figma blocks at runtime.
       // The real plugin wraps that throw in a try/catch and returns the SAME
       // structured error shape (result.error). The mock mirrors that so the e2e
@@ -2627,7 +2627,7 @@ export const createMockPlugin = (
           break
         }
         if (parentId?.startsWith('badparent:')) {
-          // Mirror the real plugin's T7 structured error — I66 wording: the
+          // Mirror the real plugin's principle 10 structured error — I66 wording: the
           // refusal names the INSTANCE that seals the target (not just the
           // target), states the ceiling as a Figma rule, and names all three
           // ways through. Byte-faithful to instance-ceiling.ts's appendRefusal
@@ -2643,7 +2643,7 @@ export const createMockPlugin = (
           ...(nodeSpec ?? {}),
         }
         delete echo.children
-        // Mirror the real plugin's SLOT degrade (T7): a SLOT is created as a
+        // Mirror the real plugin's SLOT degrade (principle 10): a SLOT is created as a
         // FRAME placeholder and a downgrade warning rides back on success.
         const cnWarnings: string[] = []
         let createdType = nodeType
@@ -2783,8 +2783,8 @@ export const createMockPlugin = (
       // tree + refs back so e2e/round-trip tests can assert the nested
       // structure (and ref/clone resolution) reached the plugin intact.
       //
-      // M2b T7 instance-lock wrap: a parentId prefixed `badparent:` models a
-      // non-SLOT instance descendant; mirrors the real plugin's T7 try/catch
+      // M2b principle 10 instance-lock wrap: a parentId prefixed `badparent:` models a
+      // non-SLOT instance descendant; mirrors the real plugin's principle 10 try/catch
       // returning result.error (same shape as create_node).
       case 'create_tree': {
         const treeParentId = cmd.params?.parentId as
@@ -3021,7 +3021,7 @@ export const createMockPlugin = (
 
       // reorder_children: set-equality validate the requested ids against the
       // mock parent's fixed child set ['1:1','1:2','1:3']. A mismatch WARNS
-      // (T7) and never errors. `order` mirrors the REAL plugin: it returns the
+      // (principle 10) and never errors. `order` mirrors the REAL plugin: it returns the
       // FULL post-reorder child list (parent.children.map(c=>c.id)) — i.e. the
       // requested ids that ARE children (in order) followed by the omitted
       // children in their original relative order. (Was: only the matched
@@ -3167,7 +3167,7 @@ export const createMockPlugin = (
       //    node resolves but is the wrong type).
       // Slot-path conventions (degrades, never errors):
       //  - componentId `noslot:` → createSlot unavailable in this Figma
-      //    version: every name lands in slotsSkipped with the T7 warning.
+      //    version: every name lands in slotsSkipped with the principle 10 warning.
       //  - componentId `noautolayout:` → the component is not an auto-layout
       //    frame, so a slot `sizing` is refused (warn + continue) while the
       //    slot is still created, named, and given its other fields.
@@ -3214,7 +3214,7 @@ export const createMockPlugin = (
               defaultValue: p.defaultValue,
             })
             // B3: if no targetNodeId, the property is unbound — emit the honest
-            // warning that matches the real plugin's T7 contract.
+            // warning that matches the real plugin's principle 10 contract.
             if (!p.targetNodeId) {
               ucWarnings.push(
                 'property "' +
@@ -3285,7 +3285,7 @@ export const createMockPlugin = (
         }
         // slots: a bare string is a name and nothing else (back-compat); an
         // object entry carries the CONVERTED spec, which createSlotNode applies
-        // to the fresh slot. `noslot:` models the T7 unavailable-createSlot
+        // to the fresh slot. `noslot:` models the principle 10 unavailable-createSlot
         // degrade the real plugin feature-detects.
         const slotsCreated: string[] = []
         const slotsSkipped: string[] = []
@@ -3343,7 +3343,7 @@ export const createMockPlugin = (
       // server-side too). The mock treats `bad:`-prefixed ids as not-a-component.
       // The set's `key` is returned (read/write symmetry). A `noaxis:`-prefixed
       // KEPT id models a component whose name lacks the "Property=Value" axis
-      // convention → the MULTI-AXIS warning (T7/T9), faithful to the real plugin
+      // convention → the MULTI-AXIS warning (principles 10 and 12), faithful to the real plugin
       // checking the source names.
       case 'combine_variants': {
         const cvIds =
@@ -3433,7 +3433,7 @@ export const createMockPlugin = (
       //    importComponentByKeyAsync. A key prefixed `importfail:` models a
       //    FAILED import → degrade ({mainComponent:null, warning}), NEVER {error};
       //    else the imported main id is derived (`key` → `imported:<key>`).
-      //  - instanceId `degrade:` models a FAILED swap (T7): the real plugin
+      //  - instanceId `degrade:` models a FAILED swap (principle 10): the real plugin
       //    re-reads getMainComponentAsync() → the ORIGINAL main (swap never took),
       //    so the mock echoes `orig:<id>`, NOT the requested target.
       case 'swap_component': {
@@ -3499,7 +3499,7 @@ export const createMockPlugin = (
           | unknown[]
           | undefined
         const siWarnings: string[] = []
-        // Mirror the real plugin's T7 no-op warning: a call with neither
+        // Mirror the real plugin's principle 10 no-op warning: a call with neither
         // properties nor overrides mutates nothing and must warn.
         if (
           (!siProps || Object.keys(siProps).length === 0) &&
@@ -3562,7 +3562,7 @@ export const createMockPlugin = (
 
       // delete_node: echo {id,name,type} (captured before removal).
       // PAGE branch — backed by a small in-mock page array:
-      //   page:only   → last-page {error} (T7)
+      //   page:only   → last-page {error} (principle 10)
       //   page:current → switch-then-remove; returns currentPageId
       //   page:noncurrent → remove non-current page; returns currentPageId
       //   page:noapi   → setCurrentPageAsync absent degrade (warns, skips remove)
@@ -3653,7 +3653,7 @@ export const createMockPlugin = (
       }
 
       // set_focus: CANVAS only — echo a viewport snapshot. Models the real
-      // plugin's resolution + T7 honesty: an id that does not resolve to a scene
+      // plugin's resolution + principle 10 honesty: an id that does not resolve to a scene
       // node (mirrored here by a `missing:` prefix) is reported in warnings[]
       // rather than silently dropped, and requested/focused expose the counts.
       case 'set_focus': {
@@ -3705,7 +3705,7 @@ export const createMockPlugin = (
         }
         break
 
-      // create_image: a url starting with `degrade:` exercises the T7 degrade
+      // create_image: a url starting with `degrade:` exercises the principle 10 degrade
       // (warnings, NO hash, NO error → success-with-warning); an empty `bytes`
       // array models the bytes-path degrade (invalid bytes/feature unavailable)
       // faithfully to the real plugin's own bytes try/catch; else a hash.
@@ -3763,7 +3763,7 @@ export const createMockPlugin = (
         break
       }
 
-      // set_reactions: a nodeId starting with `degrade:` exercises the T7
+      // set_reactions: a nodeId starting with `degrade:` exercises the principle 10
       // unavailable-API degrade ({id,warnings}, NEVER {error}); else {id,[]}.
       case 'set_reactions': {
         const rNodeId = cmd.params?.nodeId as string
@@ -3778,7 +3778,7 @@ export const createMockPlugin = (
         break
       }
 
-      // set_annotations: a nodeId starting with `degrade:` exercises the T7
+      // set_annotations: a nodeId starting with `degrade:` exercises the principle 10
       // editor-gated degrade ({id,warnings}, NEVER {error}); else {id,[]}.
       case 'set_annotations': {
         const aNodeId = cmd.params?.nodeId as string
@@ -3798,13 +3798,13 @@ export const createMockPlugin = (
       // (as `echo`) so the e2e can assert the parse + the E1 fields (aliases /
       // scopes / codeSyntax / hiddenFromPublishing) reached the plugin, and
       // mirror the real reply { collectionId, modes, variables:[{id,name}] }.
-      // T7: a collection name prefixed `err:` models the collection-level
+      // Principle 10: a collection name prefixed `err:` models the collection-level
       // factory THROWING — a genuine failure (nothing to return) → {error}, not
       // a degrade. A variable name prefixed `degrade:` models a per-variable
       // create / setValueForMode failure — it degrades to a warning and the rest
       // of the batch continues (never a throw, never {error}). E1: an `aliases`
       // target id prefixed `missing:` models alias-target-not-found (the SHARED
-      // per-variable apply path's T7 degrade — warned, never thrown).
+      // per-variable apply path's principle 10 degrade — warned, never thrown).
       case 'create_variables': {
         const collectionName = cmd.params?.collection as
           | string
@@ -3873,7 +3873,7 @@ export const createMockPlugin = (
             `create_variables added these variables to the existing collection "existing" (col:existing) instead of creating a second one with the same name. Pass collectionId to target a collection exactly, or a different \`collection\` name to start a new one.`,
           )
         }
-        // Mirror the real plugin's T7 renameMode-unavailable warning: a
+        // Mirror the real plugin's principle 10 renameMode-unavailable warning: a
         // collection name prefixed `norename:` models renameMode being absent,
         // so the default mode keeps its name and a warning rides back.
         if (
@@ -3934,7 +3934,7 @@ export const createMockPlugin = (
 
       // update_variables: a collectionId starting with `err:` → {error};
       // `degrade:` → success-with-warning. Else echo the (converted) edits +
-      // mode lifecycle back so the e2e can assert the parse + forwarding. T7: a
+      // mode lifecycle back so the e2e can assert the parse + forwarding. Principle 10: a
       // VARIABLE id prefixed `degrade:` models a setValueForMode REJECTION (e.g.
       // a type-incompatible value reaching a COLOR variable) — it degrades to a
       // warning-on-success, never a throw, never {error}.
@@ -3956,7 +3956,7 @@ export const createMockPlugin = (
               | { id: string }[]
               | undefined) ?? []
           const warnings: string[] = []
-          // Mirror the real plugin's T7 renameMode-failure degrade: a
+          // Mirror the real plugin's principle 10 renameMode-failure degrade: a
           // renameModes entry whose `from` is prefixed `degrade:` models a
           // duplicate/invalid rename throwing — warned, never {error}.
           const renameModes =
@@ -3995,7 +3995,7 @@ export const createMockPlugin = (
       // delete_variables: PARTIAL SUCCESS over variable ids and collection ids.
       // Collections first (real cascade order). An id prefixed `err:` models
       // not-found (per-id error, never aborts the rest). An id prefixed
-      // `nofn:` models the T7 feature-detect path (remove() absent → per-id
+      // `nofn:` models the principle 10 feature-detect path (remove() absent → per-id
       // error). All others → success result with kind='variable'|'collection'.
       // Returns { results:[{id, kind}], errors:[{id, error}] }.
       case 'delete_variables': {
@@ -4139,7 +4139,7 @@ export const createMockPlugin = (
       // models:
       //  - id (or name) prefixed `err:` → {index,error} not-found (does NOT abort
       //    the rest).
-      //  - id (or name) prefixed `nofn:` → {index,error} T7 remove()-unavailable.
+      //  - id (or name) prefixed `nofn:` → {index,error} principle 10 remove()-unavailable.
       //  - else → {id,index} success.
       // Returns { results:[{id,index}], errors:[{index,error}] }.
       case 'delete_styles': {
@@ -4260,7 +4260,7 @@ export const createMockPlugin = (
       return
     }
 
-    // B3 identity guard (mirrors the real plugin's code.ts, via the same
+    // Principle 3 identity guard (mirrors the real plugin's code.ts, via the same
     // shared isTargetMismatch/targetGuardError): a command whose meta.fileKey ≠
     // this plugin's fileKey is refused with a byte-identical typed error and NOT
     // executed. Only fires when this plugin knows its own fileKey AND the

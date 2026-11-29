@@ -14,15 +14,15 @@ seeded_by: figma-agent-bridge
 
 # figma-bridge-prefs
 
-Your durable Figma preferences. These **override the shipped skills' basic defaults on
-taste, policy, and concrete values** — but only ever raise the bar. The reviewer still
-enforces verification and destructive-op safety; these preferences may tighten a check,
-never loosen it. Accessibility is one of the standards you set here (WCAG AA by default —
-see `references/review-standards.md`).
+Your durable Figma preferences. These preferences override the shipped skills' basic
+defaults on taste, policy, and concrete values. They only ever raise the bar. The
+reviewer still enforces verification and destructive-op safety. These preferences may
+tighten a check. They never loosen a check. Accessibility is one of the standards you
+set here. The default is WCAG AA. See `references/review-standards.md`.
 
-An explicit value in the **brief** you are building from outranks these defaults — a brief
-that names its own tokens, scale, or scope is the client speaking. These preferences govern
-what the brief leaves unsaid.
+An explicit value in the **brief** you are building from outranks these defaults. A
+brief that names its own tokens, scale, or scope is the client speaking. These
+preferences govern what the brief leaves unsaid.
 
-- House style (build): `references/house-style.md` — loaded by figma-design.
-- Review standards: `references/review-standards.md` — loaded by figma-reviewer.
+- House style (build): `references/house-style.md`. The figma-design skill loads it.
+- Review standards: `references/review-standards.md`. The figma-reviewer skill loads it.

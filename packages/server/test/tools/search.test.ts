@@ -345,7 +345,7 @@ describe('handleSearch (rebuilt — Rule A)', () => {
     expect(out.truncated).toBe(false)
   })
 
-  it('surfaces a plugin-side {error} (unresolvable scope) instead of empty results (T7)', async () => {
+  it('surfaces a plugin-side {error} (unresolvable scope) instead of empty results (principle 10)', async () => {
     const errorClient: ScopedFigmaClient = {
       fileKey: 'fk-test',
       sendCommand: async () => ({
@@ -394,7 +394,7 @@ describe('handleSearch (rebuilt — Rule A)', () => {
   // B31 — a candidate the plugin could not read is skipped THERE and named
   // HERE. The scan that crossed it still returns everything else: before this,
   // one stale slot-child killed a whole document-wide search.
-  it('surfaces the plugin scan warnings on the success envelope (T7)', async () => {
+  it('surfaces the plugin scan warnings on the success envelope (principle 10)', async () => {
     const degradedClient: ScopedFigmaClient = {
       fileKey: 'fk-test',
       sendCommand: async () => ({
@@ -639,7 +639,7 @@ describe('handleSearch — projection past the scan row (B50)', () => {
     expect(out.results[0]).not.toHaveProperty('id')
   })
 
-  // T7 — a row whose spec could not be read is thin, and SAYS it is thin.
+  // Principle 10 — a row whose spec could not be read is thin, and SAYS it is thin.
   it('names a result whose fields could not be read back', async () => {
     const result = await handleSearch(
       { fields: ['id', 'fills'] },
@@ -917,7 +917,7 @@ describe('handleSearch — the fields vocabulary (I58)', () => {
 // and returned 480 instances. B50 bounded the hydration by `limit`, but `limit`
 // is the CALLER's number, and a projection that reaches past the scan row costs
 // one per-node export EACH — so `limit:500` buys 500 exports and blows the 30s
-// command timeout. The bounded-by-default promise (T10) stops holding the
+// command timeout. The bounded-by-default promise (principle 13) stops holding the
 // moment a heavy projection rides a document-wide scan.
 //
 // The get_components precedent: cap the expensive half, and SAY it was capped.
