@@ -9,7 +9,7 @@
 // nodes reported as carrying no text style when every one of them did, every
 // effect reported inline instead of as a style() reference, 71 spurious
 // readErrors. All three vanished when dist/code.js was rebuilt from unchanged
-// source. A read that is confidently wrong is worse than one that errors (T7),
+// source. A read that is confidently wrong is worse than one that errors (principle 10),
 // and nothing in the protocol could see it.
 //
 // So each bundle carries the identity of the BUILD that produced it, stamped

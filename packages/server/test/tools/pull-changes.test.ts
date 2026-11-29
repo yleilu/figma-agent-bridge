@@ -96,7 +96,7 @@ describe('pull_changes', () => {
   })
 
   it('WRONG_FILE with an EMPTY registry names the emptiness, not a blank list', async () => {
-    // B3's ask-don't-guess obligation cannot be discharged with an
+    // Principle 3's ask-don't-guess obligation cannot be discharged with an
     // unanswerable ask: listAvailable([]) is the empty string, so the agent
     // would get "Choose one of the connected files:" followed by nothing.
     const call = withBuffer(

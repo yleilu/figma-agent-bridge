@@ -96,7 +96,7 @@ describe('specToFigma — stroke geometry', () => {
   // payload as `strokeWeights` and the plugin assigns
   // strokeTopWeight/… (IndividualStrokesMixin). The writer cannot know the
   // target's node type, so it no longer warns here — the feature detection and
-  // its warning live where the node is (T7).
+  // its warning live where the node is (principle 10).
   it('per-side stroke weights emit the four sides as strokeWeights', () => {
     const warnings: string[] = []
     const result = specToFigma(
@@ -194,7 +194,7 @@ describe('specToFigma — radius', () => {
   // hand, so Number('var(radius/medium)8') was NaN → JSON null on the wire,
   // which Figma rejects ("Expected number, received null", verified live). A
   // read-modify-write on any token-bound node failed outright — precisely the
-  // design-system workflow T9 exists to encourage.
+  // design-system workflow principle 12 exists to encourage.
   it('resolves a var()-wrapped uniform radius to its number (and binds it — I39)', () => {
     expect(
       specToFigma({ radius: 'var(radius/medium)8' }),

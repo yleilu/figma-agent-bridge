@@ -4,7 +4,7 @@
 // url-XOR-bytes constraint is validated here (the Zod schema keeps both
 // optional) so an invalid call never reaches the plugin.
 //
-// T7 degrade: when the plugin cannot fetch/create the image it replies with
+// Principle 10 degrade: when the plugin cannot fetch/create the image it replies with
 // {warnings:[…]} (NO hash, NO error). formatMutationResult sees no `error`
 // key and reports success-with-warnings — so the degrade flows through as
 // success, never an error.

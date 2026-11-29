@@ -159,7 +159,7 @@ const siblingsOf = (root: BoxNode): BoxNode[] => {
   }
 }
 
-/** How many neighbours a warning names before it summarises (T4). */
+/** How many neighbours a warning names before it summarises (principle 7). */
 const NAMED_NEIGHBOURS = 3
 
 /**

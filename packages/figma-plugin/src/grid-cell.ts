@@ -15,7 +15,7 @@
 //   2. Every setter THROWS rather than dropping the write: an anchor onto an
 //      occupied cell, a span that overlaps a neighbour, a span that reaches
 //      past the last track. A throw here would roll a whole create_tree back,
-//      so each write is caught and NAMED instead (T7). One overlapping span is
+//      so each write is caught and NAMED instead (principle 10). One overlapping span is
 //      not worth a dashboard.
 //   3. `setGridChildPosition` also throws when the parent grid is in
 //      `ROW_AUTO_FLOW`, where Figma owns the placement. Same treatment: the
@@ -72,7 +72,7 @@ const inGrid = (node: GridCellTarget): boolean => {
  * A cell the node ALREADY occupies is left alone. `setGridChildPosition` throws
  * on an occupied cell, and the cell a node sits in is occupied — by that node —
  * so re-stating the anchor a read just handed back would refuse a write that
- * asks for nothing. That is exactly the read-modify-write shape (T2), so it has
+ * asks for nothing. That is exactly the read-modify-write shape (principle 5), so it has
  * to be the quiet case.
  */
 const applyAnchor = (
@@ -161,7 +161,7 @@ const applyAlign = (
  *
  * Nothing is written when the spec names no cell, when the parent is not a
  * GRID, or when the runtime has no grid-child API — and the last two SAY so
- * (T7), because a cell that quietly did nothing is indistinguishable from a
+ * (principle 10), because a cell that quietly did nothing is indistinguishable from a
  * cell that landed, and the difference is the whole layout.
  */
 export const applyGridCell = (

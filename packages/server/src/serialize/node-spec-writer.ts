@@ -32,7 +32,7 @@
 //       — node-spec-reader.ts projects them back (strokeCap/Join/MiterLimit as
 //       the stroke atom's {…} keys, layoutGrids as `grids`, exportSettings with
 //       its constraint tuple). Each is elided at its Figma default, so a read
-//       emits only what differs (T4).
+//       emits only what differs (principle 7).
 //     applyTextProperties    — text.content, text.font, text.align, text.valign,
 //       text.color, text.decoration, text.case, text.paragraphSpacing,
 //       text.lineHeight / text.letterSpacing ({value,unit}), textAutoResize
@@ -132,7 +132,7 @@ const parseRadius = (
   // resolves each wrapper to its literal. Every other atom strips it inside
   // parseAtom; radius is the one atom parsed by hand, so it must strip it too,
   // via the SHARED tokenizer rather than a second matcher that could drift
-  // from it (T8). Without this, Number('var(…)8') is NaN, which crosses the
+  // from it (principle 11). Without this, Number('var(…)8') is NaN, which crosses the
   // wire as null. Figma then REJECTS the write ("Property cornerRadius failed
   // validation: Expected number, received null" — verified live), so a
   // read-modify-write on any token-bound node fails outright where it used to
@@ -156,7 +156,7 @@ const parseRadius = (
  * emits (`gap: "var(space/8)8"`). The wrapper carries the BINDING, which
  * `collectWrapperBindings` has already collected into `spec.bindings`; what the
  * layout itself needs is the literal underneath. Stripping goes through the
- * shared tokenizer, never a second matcher (T8).
+ * shared tokenizer, never a second matcher (principle 11).
  *
  * A leaf that states no number is malformed, and a malformed atom has no
  * literal half to fall back on — INVALID_PARAM before the write leaves the
@@ -257,7 +257,7 @@ const convertLayout = (
     out.wrap = layout.wrap
   }
   // GRID-mode keys (M12; track sizes I56). Emit only when present (pure-emit
-  // contract). T7 handler-side validation: warn when grid keys appear on a
+  // contract). Principle 10 handler-side validation: warn when grid keys appear on a
   // non-GRID mode (they are a silent no-op on H/V/NONE).
   const hasGridKeys =
     layout.rows !== undefined ||
@@ -338,7 +338,7 @@ const convertCell = (
 
 /**
  * The keys a patch names that the write face does not know, and what to say
- * about them (T7).
+ * about them (principle 10).
  *
  * zod STRIPS an unknown key by default, so `update_node({patch:{x:10}})` used
  * to report success with an empty `warnings[]` having changed nothing at all —
@@ -473,7 +473,7 @@ const CLAMP_KEYS = [
  *
  * So the destructive step is invisible from the reply. The surface answered ok
  * with an empty `warnings[]` while a size the operator had set by hand was
- * overwritten for good. That is the silent-failure class T7 forbids, and it
+ * overwritten for good. That is the silent-failure class principle 10 forbids, and it
  * bites the S38 doctrine directly ("set family floors before instances diverge;
  * re-check instance sizes after changing one").
  *
@@ -601,11 +601,11 @@ export const specToFigma = (
       // This used to collapse to the TOP side with a warning, which made
       // `stroke([0,0,1,0])` — a bottom rule, the commonest divider in table and
       // list design — weight 0, i.e. INVISIBLE, against a grammar that has
-      // promised per-side since expression-formats.md:192.
+      // promised per-side in expression-formats.md (*Stroke geometry*).
       //
       // The writer does not warn about the sides it cannot apply, because it
       // does not know the target's node type: the feature detection and its
-      // collapse warning belong where the node is (T7, figma-plugin's
+      // collapse warning belong where the node is (principle 10, figma-plugin's
       // applyStrokeWeights).
       //
       // EQUAL sides are emitted as the plain uniform weight instead. That is

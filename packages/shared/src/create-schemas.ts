@@ -20,7 +20,7 @@ export const createFromSvgParamsSchema = strictParams({
     .string()
     .min(1)
     .describe(
-      'Stable Figma fileKey of the file this call operates on (from status/connect available[]). Required — the server never guesses which file (B3).',
+      'Stable Figma fileKey of the file this call operates on (from status/connect available[]). Required — the server never guesses which file (principle 3).',
     ),
   ...identityHeadersSchema.shape,
   parentId: z

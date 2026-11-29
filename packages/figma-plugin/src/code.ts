@@ -419,7 +419,7 @@ figma.on('selectionchange', () => {
     ids: sel.slice(0, SELECT_IDS_CAP).map(n => n.id),
   }
   // count carries the TRUE size only when the ids were truncated — a marquee
-  // over a thousand nodes must not put a thousand ids on the wire (T10).
+  // over a thousand nodes must not put a thousand ids on the wire (principle 13).
   if (sel.length > SELECT_IDS_CAP) rec.count = sel.length
   const stamped = feedAttributor.admitContext(rec)
   if (stamped === null) return
@@ -501,7 +501,7 @@ const childBoundary = (
 const readContext = (n: BaseNode): string | undefined =>
   readNodeContext(n as unknown as LiveNode)
 
-// The two globals enrich-nodes needs, feature-detected here (T7) so the module
+// The two globals enrich-nodes needs, feature-detected here (principle 10) so the module
 // itself stays free of the Figma runtime and testable without it. A resolver
 // left `undefined` means that half of the wrapper names is simply omitted —
 // never a throw that would lose the whole read.
@@ -527,7 +527,7 @@ const enrichDeps = () => ({
  * A local-token lister, feature-detected at CALL time (the enrichDeps rule):
  * every one of these globals is optional in principle, and a plugin that
  * dereferenced them while loading would die before it could degrade. An absent
- * API throws here instead, which the binder catches into one warning (T7).
+ * API throws here instead, which the binder catches into one warning (principle 10).
  */
 const lister =
   <T>(
@@ -589,7 +589,7 @@ const bindingLookups = createBindingLookups({
  * — before `create_variables` adds anything — and the cache is keyed to the
  * dispatch, not to a moment inside it.
  *
- * Degrades to nothing (T7). A runtime that will not enumerate reports no
+ * Degrades to nothing (principle 10). A runtime that will not enumerate reports no
  * shadow, which is the same answer as a file that has none; a create must never
  * fail over a warning it could not compute.
  */
@@ -642,7 +642,7 @@ const paintBindDeps = () => ({
   )?.setBoundVariableForPaint,
   // I59 — a gradient STOP binds on the ColorStop, not through the paint
   // setter, and the value it takes there is a VariableAlias this factory
-  // mints. Feature-detected like every other gated member (T7).
+  // mints. Feature-detected like every other gated member (principle 10).
   createVariableAlias: (
     figma.variables as
       | {
@@ -677,7 +677,7 @@ const readDepth = (
  * `depth` is what the caller asked for — 0 (the node alone) through N, or -1
  * for every level. It bounds the enrichment ONLY: `exportAsync` returns the
  * whole subtree either way, and anything past `depth` collapses to an id-stub
- * server-side, so enriching it would buy nothing (T10).
+ * server-side, so enriching it would buy nothing (principle 13).
  *
  * Every field JSON_REST_V1 cannot carry — vector geometry, pointCount, the
  * unrotated size, text runs, style/variable names, component.key — lands on
@@ -749,7 +749,7 @@ const exportNodeDocument = async (
 
 /**
  * One child of a page, exported — or named as the one node that could not be
- * (T7, *Reads degrade per node*).
+ * (principle 10, *Reads degrade per node*).
  *
  * A page read now touches every child, where the old summary touched none, so
  * one stale handle would have cost the WHOLE page read. It costs that child:
@@ -976,7 +976,7 @@ const applyCommonProperties = async (
   // apply-node-fields.ts. The writer emits `strokeWeights` INSTEAD of
   // `strokeWeight` when the four sides differ, so the two never fight; a node
   // type without IndividualStrokesMixin collapses to the top side and warns,
-  // where the type is known (T7).
+  // where the type is known (principle 10).
   applyStrokeWeights(
     node as GeometryMixin & SceneNode,
     spec.strokeWeights,
@@ -1112,7 +1112,7 @@ const applyCommonProperties = async (
   // LayoutGrid objects (via atomToGrid) and emits them as spec.grids; Figma's
   // own property is layoutGrids — applyGrids (apply-node-fields.ts) does the
   // assign. Capability-guard here (not inside the pure helper) so an
-  // incompatible node warns-and-continues (T7) rather than throwing →
+  // incompatible node warns-and-continues (principle 10) rather than throwing →
   // {error}. Each grid's auto count rides the wire as 'auto' (JSON has no
   // Infinity) → revive to Infinity.
   if (spec.grids !== undefined) {
@@ -1251,7 +1251,7 @@ const applyPostAppendProperties = (
   // These must be set AFTER appendChild to auto-layout parent. On update_node
   // the target is an arbitrary pre-existing node, so an incompatible context
   // (e.g. layoutSizing on a child of a non-auto-layout parent) would THROW.
-  // T7: degrade with a warning and continue rather than throwing → {error},
+  // Principle 10: degrade with a warning and continue rather than throwing → {error},
   // matching the x/y warn-and-continue path.
 
   // Sizing — see applySizing (apply-node-fields.ts). A FILL or HUG axis makes
@@ -1360,7 +1360,7 @@ const applyPostAppendProperties = (
   // Constraints — set AFTER appendChild. On create the node isn't parented when
   // applyCommonProperties runs, so constraints set there don't stick; here the
   // node is already in the tree. Writer emits the ARRAY [h,v] (Plugin vocab);
-  // Figma's setter wants {horizontal, vertical}. Capability-guard + warn (T7).
+  // Figma's setter wants {horizontal, vertical}. Capability-guard + warn (principle 10).
   if (spec.constraints !== undefined) {
     if ('constraints' in node) {
       const [h, v] = spec.constraints as [string, string]
@@ -1381,11 +1381,11 @@ const applyPostAppendProperties = (
 /**
  * Write one range property, or say why it could not be written.
  *
- * T7 feature detection: `setRangeLineHeight` and friends are not on every
+ * Principle 10 feature detection: `setRangeLineHeight` and friends are not on every
  * Figma runtime this plugin can be loaded into, and an older host must degrade
  * to "the range keeps the node-level value" rather than lose the node. The
  * missing-API warning is emitted ONCE per method however many runs asked for
- * it — fifty runs on an old host cost one line, not fifty (T4).
+ * it — fifty runs on an old host cost one line, not fifty (principle 7).
  *
  * A throw from Figma AFTER a successful feature check is a rejection of this
  * particular range, not of the node: it is reported and the remaining runs
@@ -1686,7 +1686,7 @@ const applyTextProperties = async (
  * network and derives a fresh one from the path data, so corner radii and
  * stroke caps can only be stamped afterwards. Everything that can fail here
  * warns and continues — this is detail, and losing the node over one corner is
- * the worse trade (T7).
+ * the worse trade (principle 10).
  *
  * The indices count points within one path, while the network numbers vertices
  * across the node; those agree only for a single-entry vector, which is what
@@ -1773,7 +1773,7 @@ const applyVectorPointDetail = async (
  * arm of the create switch, so `update_node` — which never enters that switch —
  * accepted `vectorPaths`, changed nothing, and answered `warnings: []` while a
  * sibling field in the same patch landed. The canonical atom a read emits has
- * to be writable back (T2), and it is only writable back where the write path
+ * to be writable back (principle 5), and it is only writable back where the write path
  * is shared.
  *
  * The server hands each path over as `{windingRule, data, corners?}`. Only the
@@ -1947,7 +1947,7 @@ const buildSingleNode = async (
       //   1. REMOTE (compRef.remote===true AND key present): prefer
       //      importComponentByKeyAsync(key) first — the local id is a
       //      foreign-file node id that won't resolve in a different file
-      //      (M14, T2). Fall back to id if the import fails (T7).
+      //      (M14, principle 5). Fall back to id if the import fails (principle 10).
       //   2. LOCAL (no remote hint): id-first (unchanged behavior) → key.
       // A COMPONENT_SET resolves to its defaultVariant (you instance a
       // variant, not the set itself).
@@ -1956,7 +1956,7 @@ const buildSingleNode = async (
         compRef?.remote === true &&
         compRef.key !== undefined
       ) {
-        // Remote/published: key-first with id fallback (T7).
+        // Remote/published: key-first with id fallback (principle 10).
         try {
           component = await importByKey(compRef.key)
         } catch {
@@ -2066,7 +2066,7 @@ const buildSingleNode = async (
     // handler was unreachable. Deferred to the spec-completeness phase; see
     // docs/deferred-capabilities.md.
     case 'SLOT': {
-      // SLOT in create_node context: create a FRAME placeholder and WARN (T7) —
+      // SLOT in create_node context: create a FRAME placeholder and WARN (principle 10) —
       // the agent asked for a SLOT and is getting a FRAME, so it must be told.
       // Actual SLOT promotion happens in update_component via component.createSlot().
       node = figma.createFrame()
@@ -2114,7 +2114,7 @@ const buildSingleNode = async (
     )
   }
 
-  // Append to parent — T7: Figma blocks appendChild into non-SLOT instance
+  // Append to parent — principle 10: Figma blocks appendChild into non-SLOT instance
   // descendants at runtime. Catch the raw throw and re-raise as a clear
   // structured message that callers convert to { error }.
   try {
@@ -2137,7 +2137,7 @@ const buildSingleNode = async (
 
   // Apply post-append properties (FILL sizing, ABSOLUTE positioning).
   // `warnings` is threaded, not omitted: applyPostAppendProperties degrades
-  // rather than throws (T7), and the message is the ONLY signal the caller
+  // rather than throws (principle 10), and the message is the ONLY signal the caller
   // gets. Dropping the array here made every create-path degrade silent while
   // the identical update_node path reported it — e.g. `sizing:['FILL',…]` on a
   // child of a SLOT, which Figma rejects ("node must be an auto-layout frame
@@ -2151,11 +2151,11 @@ const buildSingleNode = async (
     applyPostAppendProperties(node, spec, warnings, opts)
   }
 
-  // warn-on-no-op (T7, B35): the append just handed this node's x/y to the
+  // warn-on-no-op (principle 10, B35): the append just handed this node's x/y to the
   // parent's auto-layout, and the creation default (B29) is what put that
   // layout on a frame the caller said nothing about. Recorded rather than
   // warned, because the caller holds the SIBLINGS: fifty children of one frame
-  // are one warning, not fifty (T4). Recorded HERE, after
+  // are one warning, not fifty (principle 7). Recorded HERE, after
   // applyPostAppendProperties, because `layoutPositioning:'ABSOLUTE'` is the
   // escape hatch and it is set there — a node that escaped kept its position
   // and has nothing to report.
@@ -2257,13 +2257,13 @@ const createTreeNode = async (
   // `create_tree(...) → {root, ids[]}`): without it the N-1 non-root nodes of
   // a tree are unaddressable until a follow-up read. A `{ id }` clone counts
   // as ONE realized node — its descendants come along but are not enumerated
-  // (walking every clone's subtree is unbounded work, T10).
+  // (walking every clone's subtree is unbounded work, principle 13).
   created?: string[],
   // Threaded for the same reason `created` is: a degrade can happen at ANY
   // depth of the tree, and the caller only ever sees the root's reply. Without
   // one accumulator spanning the recursion, a lossy write on a grandchild —
   // e.g. `sizing:['FILL',…]` on a child of a SLOT, which Figma rejects — is
-  // silently discarded (T7 violation).
+  // silently discarded (principle 10 violation).
   warnings?: string[],
   // B35's sink for THIS node, owned by the caller that appended it (its own
   // children get a fresh one below). Threaded through the `{ ref }` expansion
@@ -2318,7 +2318,7 @@ const createTreeNode = async (
       const instance = (
         existing as ComponentNode
       ).createInstance()
-      // T7: same instance-lock guard as createSingleNode — wrap and re-raise.
+      // Principle 10: same instance-lock guard as createSingleNode — wrap and re-raise.
       try {
         appendThroughRoute(parent, instance, warnings)
       } catch (err) {
@@ -2428,7 +2428,7 @@ const createTreeNode = async (
   // Pushed BEFORE the children recurse, so the order is root-first depth-first.
   created?.push(node.id)
 
-  // B35 + T4: this level's children collect here and are reported ONCE, by the
+  // B35 + principle 7: this level's children collect here and are reported ONCE, by the
   // parent that placed them. Read after the loop AND after this node's own
   // resize, so the x/y each child is judged on is the one it ended the level
   // with — an auto-layout that centres or space-betweens moves every earlier
@@ -2518,7 +2518,7 @@ const createTreeNode = async (
 // Apply per-variable metadata (aliases / scopes / codeSyntax /
 // hiddenFromPublishing) — the SHARED apply path mirroring update_variables'
 // per-variable edits, used by create_variables so create reaches parity with
-// update. Each member is feature-detected and degrades with a warning (T7),
+// update. Each member is feature-detected and degrades with a warning (principle 10),
 // never throwing. `aliases` maps a mode NAME → target variable id; that mode is
 // set to a VARIABLE_ALIAS of the target via setValueForMode (async target read).
 const applyVariableMeta = async (
@@ -2665,7 +2665,7 @@ const applyVariableMeta = async (
 // instance instead: see resolve-node.ts for the two id families and why a walk
 // alone cannot answer both (B53).
 //
-// Every tool interface stays as it was (T6): the two forms are the same
+// Every tool interface stays as it was (principle 9): the two forms are the same
 // parameter, and which one the caller holds is not something it should have to
 // know. An instance sublayer's id is compound whenever it has an instance above
 // it, and that id is exactly what the previous read handed the agent — so every
@@ -3001,7 +3001,7 @@ let stagedRootSpec: Record<string, unknown> | undefined
  * Move a staged root into the parent the caller asked for, then finish it.
  *
  * A refusal here is the create's refusal: it throws the shared per-instance
- * ceiling sentence, and the caller removes what it built (T7/B14 — a create
+ * ceiling sentence, and the caller removes what it built (principle 10/B14 — a create
  * either lands or leaves the document as it found it).
  */
 const landStagedRoot = async ({
@@ -3169,7 +3169,7 @@ const warnGrownIntoNeighbour = (
  * so every property read on it throws, `exportAsync` included. The export of
  * the instance above it already describes that node — the parent read serves it
  * from there — so a direct read of the same id serves it the same way, with the
- * same `readError` on it. An id a read EMITS is an id a read RESOLVES (T2), and
+ * same `readError` on it. An id a read EMITS is an id a read RESOLVES (principle 5), and
  * reading a node on its own must not say less than reading it through its
  * parent.
  */
@@ -3376,7 +3376,7 @@ const dispatchCommand = async (
           continue
         }
         // getNodeByIdAsync resolves nodes on ANY page, but the selection can
-        // only hold nodes on the current page. T7: a cross-page id degrades to
+        // only hold nodes on the current page. Principle 10: a cross-page id degrades to
         // a warning (skipped) rather than throwing on assignment.
         const sn = n as SceneNode
         let onCurrentPage = false
@@ -3496,7 +3496,7 @@ const dispatchCommand = async (
       const nodeIds = (params.nodeIds as string[]) || []
       return Promise.all(
         nodeIds.map(async nodeId => {
-          // Per id, not per call (T7): one id that cannot be read costs its
+          // Per id, not per call (principle 10): one id that cannot be read costs its
           // own row and nothing else. Search hydrates its result page through
           // here, so one bad row used to cost the whole page of fields.
           try {
@@ -3698,7 +3698,7 @@ const dispatchCommand = async (
 
       // get_components' `properties` projection (READ) — shares
       // projectComponentDefs with update_component (WRITE) so the shape is
-      // identical by construction, not convention (read == write, T2).
+      // identical by construction, not convention (read == write, principle 5).
       const defaultsOf = (
         defs: ComponentPropertyDefinitions,
       ): Record<string, unknown> =>
@@ -3709,7 +3709,7 @@ const dispatchCommand = async (
           ]),
         )
 
-      // T7 resilience: a ComponentSet with conflicting/incomplete variants makes
+      // Principle 10 resilience: a ComponentSet with conflicting/incomplete variants makes
       // Figma THROW ("Component set for node has existing errors") when reading
       // variantProperties / componentPropertyDefinitions. Guard EACH set (and
       // each standalone component) individually so one malformed node degrades to
@@ -3839,7 +3839,7 @@ const dispatchCommand = async (
         }
       }
 
-      // Remote/library discovery (T10 — the live timeout fix). This walks EVERY
+      // Remote/library discovery (principle 13 — the live timeout fix). This walks EVERY
       // instance in the document (findAllWithCriteria(['INSTANCE'])) and resolves
       // each one's mainComponent to index library mains — O(all instances). On a
       // real UI-kit document that exceeds the 30s command timeout, while the
@@ -3856,7 +3856,7 @@ const dispatchCommand = async (
           description?: string
         }
       > = {}
-      // B8 — scan budget (T10): bounding the O(all-instances) remote-discovery
+      // B8 — scan budget (principle 13): bounding the O(all-instances) remote-discovery
       // walk to avoid exceeding the 30 s command timeout on large UI-kit docs.
       // Defaults: 2 000 instances scanned, 500 distinct remote mains. The caller
       // may override MAX_INSTANCES via params.maxInstances (optional; no wire-
@@ -3920,7 +3920,7 @@ const dispatchCommand = async (
         found?: number
       } = { local: localAll, remote: remoteAll }
 
-      // warnings[] rides on the success reply only when a node degraded (T7);
+      // warnings[] rides on the success reply only when a node degraded (principle 10);
       // a clean read carries no `warnings` key — same shape the server expects.
       if (componentWarnings.length > 0) {
         reply.warnings = componentWarnings
@@ -3949,7 +3949,7 @@ const dispatchCommand = async (
       // arrived and printed back as if the caller had typed it. The
       // neighbouring `inspect({pageId?})` already means the CURRENT page when
       // the id is omitted, and two sibling reads meaning two different things
-      // by "this page" is the T1 failure. The choice is stated in the reply's
+      // by "this page" is the principle 4 failure. The choice is stated in the reply's
       // warnings[] — a scope the tool picked is a fact the caller has to see.
       const pageScope = resolvePageScope(
         params.pageId as string | undefined,
@@ -3964,7 +3964,7 @@ const dispatchCommand = async (
           params.nodeId as string,
         )
         // A typo'd / deleted / non-container nodeId is a genuine not-found,
-        // not a zero-match — surface {error} so it is distinguishable (T7).
+        // not a zero-match — surface {error} so it is distinguishable (principle 10).
         if (!target || !('findAll' in target)) {
           return {
             error: 'Node not found: ' + params.nodeId,
@@ -4047,7 +4047,7 @@ const dispatchCommand = async (
         collectVariableId ||
         collectCharacters
 
-      // What the scan could not read, named rather than thrown (T7). A node
+      // What the scan could not read, named rather than thrown (principle 10). A node
       // written into a component SLOT keeps its pre-append id, so the handles
       // below it carry addresses composed from a stale id and refuse — `in
       // get_children: The node … does not exist`. One of those in a
@@ -4124,7 +4124,7 @@ const dispatchCommand = async (
       // scan.
       // The rows whose id the FILE does not use for that node (B72). Collected
       // rather than warned per row: on a design-system artifact there are
-      // hundreds, and one line naming the count and a sample is the T4 shape.
+      // hundreds, and one line naming the count and a sample is the principle 7 shape.
       const aliasIds: string[] = []
       const candidates: (
         | Record<string, unknown>
@@ -4594,7 +4594,7 @@ const dispatchCommand = async (
         )
         return { ...answer, warnings }
       } catch (err) {
-        // T7: a blocked append (e.g. into a non-SLOT instance descendant)
+        // Principle 10: a blocked append (e.g. into a non-SLOT instance descendant)
         // returns a clear structured error, not a raw uncaught exception.
         // createSingleNode re-raises the clear slot-fill message (see the
         // appendChild wrap above); surface it directly as { error }.
@@ -4787,7 +4787,7 @@ const dispatchCommand = async (
             : {}),
         }
       } catch (err) {
-        // T7: a blocked append (e.g. into a non-SLOT instance descendant)
+        // Principle 10: a blocked append (e.g. into a non-SLOT instance descendant)
         // returns a clear structured error, not a raw uncaught exception.
         //
         // And the error is the WHOLE answer: overview.md — "either fully
@@ -4852,7 +4852,7 @@ const dispatchCommand = async (
     }
 
     // update_component: add/edit/delete componentPropertyDefinitions, set the
-    // description, and (T7-gated) expose nested instances. Each step is wrapped
+    // description, and (gated, principle 10) expose nested instances. Each step is wrapped
     // so a single failure degrades into a warning rather than aborting the rest.
     case COMMANDS.UPDATE_COMPONENT: {
       const compNode = await resolveNodeId(
@@ -4884,7 +4884,7 @@ const dispatchCommand = async (
       //
       // B3 binding: if targetNodeId is provided, resolve the child and set
       // componentPropertyReferences to bind the property to that node's field.
-      // If targetNodeId is absent, warn (T7 honesty: set_instance will be inert).
+      // If targetNodeId is absent, warn (principle 10 honesty: set_instance will be inert).
       // field is inferred from type when omitted: TEXT→characters, BOOLEAN→visible,
       // INSTANCE_SWAP→mainComponent. MERGE into existing refs (never clobber).
       const addProps = params.add as
@@ -4972,7 +4972,7 @@ const dispatchCommand = async (
                 }
               }
             } else {
-              // T7 honesty: no targetNodeId → property is unbound.
+              // Principle 10 honesty: no targetNodeId → property is unbound.
               ucWarnings.push(
                 'property "' +
                   p.name +
@@ -5076,7 +5076,7 @@ const dispatchCommand = async (
       if (params.description !== undefined) {
         comp.description = params.description as string
       }
-      // expose nested instances (T7-gated)
+      // expose nested instances (gated, principle 10)
       const exposeIds = params.expose as
         | string[]
         | undefined
@@ -5113,7 +5113,7 @@ const dispatchCommand = async (
           }
         }
       }
-      // slots: create new empty SLOT nodes (T7-gated).
+      // slots: create new empty SLOT nodes (gated, principle 10).
       // createSlot() takes NO argument — it creates a brand-new empty SLOT node
       // inside the component and returns it (auto-named "Slot"); we name it via
       // the returned node's .name. No pre-existing child needed.
@@ -5275,7 +5275,7 @@ const dispatchCommand = async (
                       String(e),
                   )
                 }
-                // warn-on-no-op (T7), the same list update_node runs: a field
+                // warn-on-no-op (principle 10), the same list update_node runs: a field
                 // this node type cannot carry was dropped by the appliers'
                 // capability guards, and on a slot that silence would hide the
                 // headline feature failing (a SLOT without layoutMode would
@@ -5326,7 +5326,7 @@ const dispatchCommand = async (
       // update_component's `properties` projection (WRITE) — shares
       // projectComponentDefs with get_components (READ) so each added property's
       // id is carried in the SAME shape and round-trips get_components by
-      // construction (read == write, T2).
+      // construction (read == write, principle 5).
       const ucDefs = comp.componentPropertyDefinitions || {}
       const ucProperties = projectComponentDefs(ucDefs)
       return {
@@ -5414,7 +5414,7 @@ const dispatchCommand = async (
         cvParent = fallbackParent as BaseNode &
           ChildrenMixin
       }
-      // Multi-axis variant-name warning (T7/T9): Figma derives variant axes from
+      // Multi-axis variant-name warning (principles 10 and 12): Figma derives variant axes from
       // each component NAME via the `Property=Value, Property2=Value2`
       // convention. A name WITHOUT `=` packs its whole value into one anonymous
       // axis (the `Style=PrimaryLarge` class problem), so the set won't form a
@@ -5450,8 +5450,8 @@ const dispatchCommand = async (
     // swap_component: point an instance at a different main component. Remote-
     // capable: a LOCAL mainComponentId resolves directly (and WINS if both are
     // given); otherwise a `key` is resolved via importComponentByKeyAsync, which
-    // is feature-detected + T7-degraded (a failed import warns, never throws).
-    // The actual swap also degrades into a warning (T7) — never throw.
+    // is feature-detected + degraded (principle 10) (a failed import warns, never throws).
+    // The actual swap also degrades into a warning (principle 10) — never throw.
     case COMMANDS.SWAP_COMPONENT: {
       const scInst = await resolveNodeId(
         params.instanceId as string,
@@ -5493,7 +5493,7 @@ const dispatchCommand = async (
         }
         scMain = found as ComponentNode
       } else if (scKey !== undefined) {
-        // REMOTE path: import the component by key (T7 feature-detect/degrade).
+        // REMOTE path: import the component by key (principle 10 feature-detect/degrade).
         const importer = (
           figma as typeof figma & {
             importComponentByKeyAsync?: (
@@ -5583,11 +5583,11 @@ const dispatchCommand = async (
     }
 
     // set_instance: set instance properties via setProperties and/or apply
-    // per-node overrides. setProperties failures degrade (T7); per-node override
+    // per-node overrides. setProperties failures degrade (principle 10); per-node override
     // application is limited via the plugin API → warn rather than fail. The
     // RAW Figma inst2.componentProperties ({ [name]:{type,value} }) is echoed
     // back; the SERVER splits it into the read-twin { variantProperties?,
-    // componentProperties? } shape (C3 / T2).
+    // componentProperties? } shape (C3 / principle 5).
     case COMMANDS.SET_INSTANCE: {
       const siInst = await resolveNodeId(
         params.instanceId as string,
@@ -5611,7 +5611,7 @@ const dispatchCommand = async (
       const siOverridesRaw = params.overrides as
         | unknown[]
         | undefined
-      // T7: set_instance is a WRITE path. A call with neither properties nor
+      // Principle 10: set_instance is a WRITE path. A call with neither properties nor
       // overrides mutates nothing — warn rather than returning a silent no-op
       // success (consistent with the warn-on-no-op convention in update_node).
       if (
@@ -5765,14 +5765,14 @@ const dispatchCommand = async (
       // end of this arm is against the box the caller started with.
       const updateRootBefore = rootBoundsOf(node)
 
-      // warn-on-no-op (T7): a patched property that the target node type does
+      // warn-on-no-op (principle 10): a patched property that the target node type does
       // not support is dropped by applyCommonProperties' `'X' in node` guards.
       // On update_node the target is arbitrary, so name the dropped field
       // rather than skipping silently. The list is SHARED with the
       // update_component slot loop — the same silence, the same wording.
       warnings.push(...capabilityWarnings(node, spec))
 
-      // warn-on-no-op (T7, B6): the document/root node's .name is read-only in
+      // warn-on-no-op (principle 10, B6): the document/root node's .name is read-only in
       // the plugin API — the setter silently no-ops. Renaming the file is
       // impossible via the plugin API, so push an honest warning and drop
       // spec.name so applyCommonProperties skips the no-op assignment.
@@ -5981,7 +5981,7 @@ const dispatchCommand = async (
               continue
             }
 
-            // Feature-detect (T7): warn+skip if API absent.
+            // Feature-detect (principle 10): warn+skip if API absent.
             if (
               typeof modeHost.setExplicitVariableModeForCollection !==
               'function'
@@ -6000,7 +6000,7 @@ const dispatchCommand = async (
               resolvedModeId,
             )
           } catch (e) {
-            // Per-entry try/catch: one bad entry never sinks the rest (T7).
+            // Per-entry try/catch: one bad entry never sinks the rest (principle 10).
             warnings.push(
               'mode pin failed for collection ' +
                 collectionId +
@@ -6031,7 +6031,7 @@ const dispatchCommand = async (
           clearField === 'strokes'
         ) {
           // Paint bindings live per PAINT (setBoundVariableForPaint), not on
-          // the node field, so this route cannot reach them. Say so (T7)
+          // the node field, so this route cannot reach them. Say so (principle 10)
           // rather than reporting a clear that did not happen.
           return {
             error:
@@ -6075,11 +6075,11 @@ const dispatchCommand = async (
       // Paint fields (fills/strokes) are NOT members of VariableBindableNodeField,
       // so node.setBoundVariable('fills', v) would throw. They bind per-paint via
       // figma.variables.setBoundVariableForPaint(paint,'color',variable), then the
-      // paint array is re-assigned. Feature-detect it (T7): warn+skip if absent.
+      // paint array is re-assigned. Feature-detect it (principle 10): warn+skip if absent.
       //
       // Both routes live in bind-wrappers.ts, because an INLINE `var(name)value`
       // written through create/update binds through the very same code — one
-      // binding implementation, one set of degrade messages (T8).
+      // binding implementation, one set of degrade messages (principle 11).
       if (field === 'fills' || field === 'strokes') {
         bindPaintField(
           node as unknown as BindTargetNode,
@@ -6127,7 +6127,7 @@ const dispatchCommand = async (
                 }
                 // B2: aliases — emit a mode-keyed map {modeId: targetId} so
                 // the server can translate to {modeName: targetId}, matching
-                // the write shape consumed by create/update_variables (T2).
+                // the write shape consumed by create/update_variables (principle 5).
                 const aliases: Record<string, string> = {}
                 for (const [modeId, val] of Object.entries(
                   v.valuesByMode,
@@ -6273,7 +6273,7 @@ const dispatchCommand = async (
             params.nodeId as string,
           )
           // An explicit, unresolvable nodeId is a genuine not-found — surface
-          // it as a warning (T7) so the agent can tell it apart from "node has
+          // it as a warning (principle 10) so the agent can tell it apart from "node has
           // zero annotations", never a silent empty success.
           if (!node) {
             return {
@@ -6292,7 +6292,7 @@ const dispatchCommand = async (
         }
         // Multi-selection reads tag each annotation with its source nodeId so
         // the flat result remains attributable and can be regrouped/fed back to
-        // the single-node set_annotations writer (T2). The single-node path
+        // the single-node set_annotations writer (principle 5). The single-node path
         // (explicit nodeId / a 1-node selection) stays bare for a clean
         // round-trip.
         const tag = !explicit && targets.length > 1
@@ -6328,11 +6328,11 @@ const dispatchCommand = async (
     // delete_node: capture {id,name,type} BEFORE removing so the reply still
     // describes the now-gone node. Missing node → {error}.
     //
-    // PAGE branch (T7 / T1 symmetry):
+    // PAGE branch (principles 10 and 4 symmetry):
     //   • Last remaining page → hard {error} — Figma forbids a pageless doc.
     //   • Deleting the current page → auto-switch THEN remove (pure capability;
     //     the switch is required for page.remove() to not throw). Switch rule
-    //     (T6/P1 — documented mechanical choice): previous sibling, else next
+    //     (principles 9 and 14 — documented mechanical choice): previous sibling, else next
     //     (pages[idx-1] ?? pages[idx+1]). Feature-detect setCurrentPageAsync:
     //     absent on older runtimes → degrade (warn, skip remove) rather than
     //     letting page.remove() throw.
@@ -6415,7 +6415,7 @@ const dispatchCommand = async (
         }
       }
       figma.viewport.scrollAndZoomIntoView(nodes)
-      // T7: ids that don't resolve to a scene node are surfaced in warnings[]
+      // Principle 10: ids that don't resolve to a scene node are surfaced in warnings[]
       // (never a silent no-op / hallucinated success). requested/focused let the
       // agent compare against the input even when nothing resolved.
       return {
@@ -6652,7 +6652,7 @@ const dispatchCommand = async (
         name: child.name,
         type: child.type,
         parentId: nodeResolver.provisionalIds()[0] ?? parent.id,
-        // T7 — reparent_node had no warnings channel at all, which is a gap
+        // Principle 10 — reparent_node had no warnings channel at all, which is a gap
         // rather than a decision: it is a WRITE, and a write that degrades
         // silently is the one thing no door on this surface may do. Omitted
         // when clean, so its presence is the signal.
@@ -6664,7 +6664,7 @@ const dispatchCommand = async (
 
     // reorder_children: reorder a parent's children to match nodeIds. The id
     // set is SET-EQUALITY validated against the actual children — a mismatch
-    // WARNS (T7) and only the ids present in both sets are reordered; we never
+    // WARNS (principle 10) and only the ids present in both sets are reordered; we never
     // throw. Reorder via insertChild (re-inserting at the target index moves
     // an existing child). Missing parent → {error}.
     case COMMANDS.REORDER_CHILDREN: {
@@ -6839,7 +6839,7 @@ const dispatchCommand = async (
 
     // group_nodes: group ≥1 existing nodes into a GROUP via figma.group.
     // parentId omitted → first node's parent. Missing nodes/parent → {error}.
-    // T7: feature-detect figma.group before calling.
+    // Principle 10: feature-detect figma.group before calling.
     case COMMANDS.GROUP_NODES: {
       if (typeof figma.group !== 'function') {
         figma.notify(
@@ -6899,12 +6899,12 @@ const dispatchCommand = async (
     // via figma.transformGroup() → TransformGroupNode (a REPEAT-pattern feature:
     // linear/radial repeat — NOT general grouping; that is group_nodes / M10b).
     //
-    // T7: feature-detect figma.transformGroup before calling. This is a niche
+    // Principle 10: feature-detect figma.transformGroup before calling. This is a niche
     // API added in @figma/plugin-typings 1.130.0; the repo pins 1.123.0 so
     // runtime absence is the EXPECTED outcome. If absent → clear error (the
     // controller decides ship-vs-defer).
     case COMMANDS.TRANSFORM_GROUP: {
-      // T7 — feature guard first.
+      // Principle 10 — feature guard first.
       if (
         typeof (figma as unknown as Record<string, unknown>)
           .transformGroup !== 'function'
@@ -7026,7 +7026,7 @@ const dispatchCommand = async (
       return { id: dup.id, name: dup.name }
     }
 
-    // create_image: register an image and return its hash. T7 degrade — when
+    // create_image: register an image and return its hash. Principle 10 degrade — when
     // createImageAsync is unavailable or fetching/decoding fails, return
     // {warnings} (NO hash, NO error) so the server reports success-with-warning.
     // Supply EXACTLY ONE of url (fetched via createImageAsync) or bytes
@@ -7094,7 +7094,7 @@ const dispatchCommand = async (
       return { id: node.id }
     }
 
-    // set_reactions: replace a node's prototype reactions. T7 — feature-detect
+    // set_reactions: replace a node's prototype reactions. Principle 10 — feature-detect
     // setReactionsAsync and degrade to {id,warnings} (NEVER {error}) on a
     // missing API or a failed assignment; only a missing node yields {error}.
     case COMMANDS.SET_REACTIONS: {
@@ -7131,7 +7131,7 @@ const dispatchCommand = async (
       }
     }
 
-    // set_annotations: replace a node's annotations. T7 editorType-gated —
+    // set_annotations: replace a node's annotations. Principle 10 editorType-gated —
     // feature-detect 'annotations' on the node and degrade to {id,warnings}
     // (NEVER {error}/throw) when absent; only a missing node yields {error}.
     case COMMANDS.SET_ANNOTATIONS: {
@@ -7183,7 +7183,7 @@ const dispatchCommand = async (
     // per-mode values. The server has already CONVERTED COLOR values to
     // {r,g,b,a}; FLOAT/STRING/BOOLEAN pass through. valuesByMode is keyed by
     // mode NAME — resolved to mode ids against the TARGET collection's modes
-    // (an unknown mode name is reported as a warning, never throws). T7:
+    // (an unknown mode name is reported as a warning, never throws). Principle 10:
     // feature-detect createVariableCollection / createVariable / setValueForMode.
     //
     // I63 — the call used to call createVariableCollection unconditionally, so
@@ -7213,7 +7213,7 @@ const dispatchCommand = async (
       // B66 — the file as it stands BEFORE this call, so a name that collides
       // with an existing one can be reported. Read first for that reason: once
       // the collection exists, its own variables are in the list and every
-      // created name looks like its own shadow. T7 throughout — a runtime that
+      // created name looks like its own shadow. Principle 10 throughout — a runtime that
       // will not enumerate simply reports no shadows.
       const existingVariables =
         await localVariablesSnapshot()
@@ -7225,7 +7225,7 @@ const dispatchCommand = async (
       ).map(([id, name]) => ({ id, name }))
       // An ID, though, is resolved AUTHORITATIVELY and not from that snapshot.
       // localVariablesSnapshot degrades to `{}` on a runtime that will not
-      // enumerate (the T7 path B66 relies on), and answering "Collection not
+      // enumerate (the principle 10 path B66 relies on), and answering "Collection not
       // found" for a perfectly good id because the listing was empty would be
       // a false refusal — the exact failure shape this batch removes.
       const addressedId = params.collectionId as
@@ -7275,7 +7275,7 @@ const dispatchCommand = async (
         }
       }
       const warnings: string[] = []
-      // T7: the collection-level factory failing is a genuine failure (nothing
+      // Principle 10: the collection-level factory failing is a genuine failure (nothing
       // to return) → {error}, not a degrade. An EXTEND makes nothing, so it
       // has no factory to fail — it resolves the handle it was given.
       let collection: VariableCollection
@@ -7358,7 +7358,7 @@ const dispatchCommand = async (
         }
       } else if (requestedModes.length > 0) {
         if (typeof collection.renameMode === 'function') {
-          // T7: a duplicate/invalid rename degrades to a warning rather than
+          // Principle 10: a duplicate/invalid rename degrades to a warning rather than
           // throwing the whole call into {error}.
           try {
             collection.renameMode(
@@ -7374,7 +7374,7 @@ const dispatchCommand = async (
             )
           }
         } else {
-          // T7: feature-detected absent is NOT a silent no-op — warn so the
+          // Principle 10: feature-detected absent is NOT a silent no-op — warn so the
           // agent knows the default mode kept its original name (and any value
           // keyed to the requested mode will then fall through as 'unknown mode').
           warnings.push(
@@ -7433,7 +7433,7 @@ const dispatchCommand = async (
           )
           continue
         }
-        // T7: a single per-variable create FAILING degrades to a warning and the
+        // Principle 10: a single per-variable create FAILING degrades to a warning and the
         // batch continues (never a throw, never {error} — that is reserved for
         // the collection-level factory above).
         let variable: Variable
@@ -7495,7 +7495,7 @@ const dispatchCommand = async (
           if (
             typeof variable.setValueForMode === 'function'
           ) {
-            // T7: a setValueForMode REJECTION (e.g. a type-incompatible value
+            // Principle 10: a setValueForMode REJECTION (e.g. a type-incompatible value
             // reaching a COLOR variable) degrades to a warning, never throws.
             try {
               variable.setValueForMode(
@@ -7521,7 +7521,7 @@ const dispatchCommand = async (
           }
         }
         // E1: apply aliases / scopes / codeSyntax / hiddenFromPublishing through
-        // the SHARED per-variable path (parity with update_variables, T7).
+        // the SHARED per-variable path (parity with update_variables, principle 10).
         await applyVariableMeta(
           variable,
           {
@@ -7552,7 +7552,7 @@ const dispatchCommand = async (
     // per-variable edits (values, scopes, codeSyntax, hiddenFromPublishing) on
     // an existing collection. COLOR value edits arrive pre-converted from the
     // server. Each gated member is feature-detected and degrades with a warning
-    // (T7); only a missing collection yields {error}.
+    // (principle 10); only a missing collection yields {error}.
     case COMMANDS.UPDATE_VARIABLES: {
       const collectionId = params.collectionId as string
       const collection =
@@ -7609,7 +7609,7 @@ const dispatchCommand = async (
         } else if (
           typeof collection.renameMode === 'function'
         ) {
-          // T7: a duplicate/invalid rename throws — degrade to a warning rather
+          // Principle 10: a duplicate/invalid rename throws — degrade to a warning rather
           // than letting the throw turn the whole call into {error} (discarding
           // addModes/values already applied).
           try {
@@ -7703,7 +7703,7 @@ const dispatchCommand = async (
             if (
               typeof variable.setValueForMode === 'function'
             ) {
-              // T7: a setValueForMode REJECTION (e.g. a type-incompatible value
+              // Principle 10: a setValueForMode REJECTION (e.g. a type-incompatible value
               // reaching a COLOR variable) degrades to a warning, never throws.
               try {
                 variable.setValueForMode(
@@ -7786,7 +7786,7 @@ const dispatchCommand = async (
         }
         // B2: aliases — reuse the shared applyVariableMeta helper (extract-
         // don't-duplicate) so the alias-apply logic lives in exactly one place,
-        // called by both create_variables and update_variables (T2 parity).
+        // called by both create_variables and update_variables (principle 5 parity).
         if (edit.aliases !== undefined) {
           await applyVariableMeta(
             variable,
@@ -7806,7 +7806,7 @@ const dispatchCommand = async (
 
     // delete_variables: remove variables AND collections by id. Collections are
     // processed first (removing a collection cascades its variables in the Figma
-    // runtime). PARTIAL SUCCESS (T5): one bad id never sinks the rest. T7:
+    // runtime). PARTIAL SUCCESS (principle 8): one bad id never sinks the rest. Principle 10:
     // feature-detect remove() before calling — absent → per-id error, not a
     // throw. A variable already removed by its collection's cascade resolves null
     // → a clean per-id "not found" error (not a crash). Returns
@@ -7894,7 +7894,7 @@ const dispatchCommand = async (
 
     // create_styles: create one paint/text/effect/grid style from the
     // server-CONVERTED value (paint→Paint, text→FontName, effect→Effect,
-    // grid→LayoutGrid). loadFontAsync first for text styles. T7: feature-detect
+    // grid→LayoutGrid). loadFontAsync first for text styles. Principle 10: feature-detect
     // the createXStyle factory.
     // create_styles: array-create with PARTIAL SUCCESS. The server has already
     // CONVERTED each entry's value atom (paint→Paint, text→FontName, effect→
@@ -8159,10 +8159,10 @@ const dispatchCommand = async (
 
     // delete_styles: array-delete styles by id OR by name+type. Uses the shared
     // resolveStyle() helper (extracted from UPDATE_STYLES, also used here). Per
-    // entry: resolve → not found = {index,error}; else T7 feature-detect remove()
+    // entry: resolve → not found = {index,error}; else principle 10 feature-detect remove()
     // → absent = {index,error}; call remove() in try/catch for per-entry error on
-    // throw. PARTIAL SUCCESS (T5): one entry's failure never aborts the rest.
-    // No value-convert (T8 — deletes carry no grammar). Returns
+    // throw. PARTIAL SUCCESS (principle 8): one entry's failure never aborts the rest.
+    // No value-convert (principle 11 — deletes carry no grammar). Returns
     // { results:[{id,index}], errors:[{index,error}] }.
     case COMMANDS.DELETE_STYLES: {
       const dsEntries =
@@ -8215,7 +8215,7 @@ const dispatchCommand = async (
     }
 
     // apply_style: bind a style to a node field via the matching async setter.
-    // T7 boundary:
+    // Principle 10 boundary:
     //  - a missing node or a non-existent / wrong-CATEGORY styleId is a GENUINE
     //    invalid → {error} (validated up front, never swallowed).
     //  - a setter that is feature-unavailable on the node type degrades to a
@@ -8253,7 +8253,7 @@ const dispatchCommand = async (
         }
       }
       // The setter + its degrade wording live in bind-wrappers.ts, shared with
-      // the inline `style(Name)value` write path (T8: one implementation).
+      // the inline `style(Name)value` write path (principle 11: one implementation).
       const warnings: string[] = []
       await applyStyleField(
         node as unknown as BindTargetNode,
@@ -8374,7 +8374,7 @@ const handleCommand = async (
 
 figma.ui.onmessage = async (msg: PluginMessage) => {
   if (msg.type === 'execute-command') {
-    // B3 identity guard: refuse a command addressed to a different file. The
+    // Principle 3 identity guard: refuse a command addressed to a different file. The
     // target originates from the wire command's meta.fileKey (request-envelope
     // .md); useRelay forwards it into this internal execute-command message,
     // whose field keeps the name targetFileKey. If our fileKey is unknown
@@ -8452,7 +8452,7 @@ figma.ui.onmessage = async (msg: PluginMessage) => {
     // and no error, and the caller sits until its timeout. One such value
     // (an unguarded node.strokeJoin) cost a 30-second hang that read as a
     // Figma defect. Answer with the failure instead — a named error is
-    // diagnosable, a silence is not (B1).
+    // diagnosable, a silence is not (principle 1).
     try {
       figma.ui.postMessage({
         type: 'command-result',

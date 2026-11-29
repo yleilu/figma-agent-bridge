@@ -110,7 +110,7 @@ const connect = async (
   channelArg: string | undefined,
   httpUrl: string,
 ): Promise<{ channel: string; fileKey: string }> => {
-  // Always discover so we can resolve the channel's fileKey (B3): a joined file
+  // Always discover so we can resolve the channel's fileKey (principle 3): a joined file
   // is now addressed by its fileKey, synthesized from the channel for an
   // unsaved (null-fileKey) file.
   const found = await discoverChannels(httpUrl)

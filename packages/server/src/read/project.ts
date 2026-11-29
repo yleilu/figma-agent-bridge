@@ -143,7 +143,7 @@ export const projectNode = (
   // `readError`/`readErrors` are OUTSIDE projection, like `contextSummary`:
   // they do not say what the node IS, they say a node could not be read. A
   // profile that hides them hands back a node that merely looks thin, which is
-  // the failure the fields exist to prevent (T7) — and no `fields` list can
+  // the failure the fields exist to prevent (principle 10) — and no `fields` list can
   // ask for them, because the caller cannot know in advance which node will be
   // unreachable. Exempted HERE rather than at each caller (the way
   // `contextSummary` is) because these are pass-through fields, not ones

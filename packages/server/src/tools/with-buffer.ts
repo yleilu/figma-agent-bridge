@@ -70,17 +70,17 @@ export const withBuffer =
     ) {
       return errorEnvelope(
         'INVALID_PARAM',
-        'fileKey is required (B3) — the server never guesses which file.',
+        'fileKey is required (principle 3) — the server never guesses which file.',
       )
     }
     if (!feed.has(fileKey)) {
-      // The B3 obligation this tool DOES carry: never guess which file the
+      // The principle 3 obligation this tool DOES carry: never guess which file the
       // agent meant. Discharged by WRONG_FILE, not by the command gate.
       const available = await client.discover()
       if (!available.some(c => synthKey(c) === fileKey)) {
         // Never DISCONNECTED (this tool dispatches nothing) — but an empty
         // registry still cannot be answered with "choose one of:" and a blank
-        // list. B3's ask must be answerable to be an ask at all.
+        // list. Principle 3's ask must be answerable to be an ask at all.
         return errorEnvelope(
           'WRONG_FILE',
           available.length === 0

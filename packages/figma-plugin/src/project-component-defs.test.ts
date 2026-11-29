@@ -5,7 +5,7 @@ import { projectComponentDefs } from './project-component-defs'
 // get_components and update_component must emit the SAME `properties` array
 // shape — {id,name,type,defaultValue,variantOptions?} keyed by the CANONICAL
 // property id, with the human name being the part before "#" (read == write,
-// T2). projectComponentDefs is the single source of that projection.
+// principle 5). projectComponentDefs is the single source of that projection.
 
 test('projects each definition to {id,name,type,defaultValue}', () => {
   const out = projectComponentDefs({

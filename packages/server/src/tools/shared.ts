@@ -25,8 +25,8 @@ export const textResult = (text: string): ToolResult => ({
   content: [{ type: 'text', text }],
 })
 
-// The one "cursor rejected" surface for every bounded list read (T10). A
-// STALE/MALFORMED opaque cursor is reported, never silently resumed (T7); every
+// The one "cursor rejected" surface for every bounded list read (principle 13). A
+// STALE/MALFORMED opaque cursor is reported, never silently resumed (principle 10); every
 // list-read handler renders the SAME message so the agent's recovery action
 // (re-run the read for a fresh cursor) reads identically everywhere. Returns the
 // bare string — callers wrap it with textResult.
@@ -97,7 +97,7 @@ export const isErrorResult = (r: ToolResult): boolean => {
 export const synthKey = (info: ChannelInfo): string =>
   info.fileKey ?? info.channel
 
-/** Human-readable listing of every available file for an ASK error (B3). */
+/** Human-readable listing of every available file for an ASK error (principle 3). */
 export const listAvailable = (
   available: ChannelInfo[],
 ): string =>
@@ -113,7 +113,7 @@ export type FileGate =
   | { ok: false; result: ToolResult }
 
 /**
- * B2 skew check: returns an actionable INCOMPATIBLE message when a plugin's
+ * Principle 2 skew check: returns an actionable INCOMPATIBLE message when a plugin's
  * reported `version` differs from the server on major.minor, else null. A plugin
  * that reports NO version is treated as incompatible (it predates the handshake).
  * `undefined` info-version → incompatible; matching major.minor → null.
@@ -150,7 +150,7 @@ export const protocolMismatch = (
 }
 
 /**
- * The one file-addressing gate (B3), run by the withFile wrapper before every
+ * The one file-addressing gate (principle 3), run by the withFile wrapper before every
  * file-addressed tool. Resolve `fileKey` → a driveable channel: already joined
  * → ok; available in the registry → AUTO-JOIN; empty registry → DISCONNECTED;
  * present-but-unmatched → WRONG_FILE with the list, asking the agent to choose.
@@ -204,7 +204,7 @@ export const requireFile = async (
       ),
     }
   }
-  // B2 version gate — MUST live here, not only in connect. Every file tool flows
+  // Principle 2 version gate — MUST live here, not only in connect. Every file tool flows
   // through requireFile; a plugin↔server major.minor skew produces a SILENT 30s
   // timeout (the old plugin never echoes meta.requestId), so refuse LOUDLY before
   // joining/dispatching. Checked against the registry `version` at (auto-)join

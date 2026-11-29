@@ -90,7 +90,7 @@ const EXPECTED: Record<string, readonly string[]> = {
 
 // Non-tool protocol commands: wire commands that are not MCP tools.
 // document_changed is the unsolicited plugin→server freshness push.
-// ping is the app-level connection-liveness heartbeat (B2 wire change).
+// ping is the app-level connection-liveness heartbeat (principle 2 wire change).
 const INTERNAL: readonly string[] = [
   'document_changed',
   'ping',

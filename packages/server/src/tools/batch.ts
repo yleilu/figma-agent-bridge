@@ -1,4 +1,4 @@
-// tools/batch.ts — the one generic batch tool (D3, T5).
+// tools/batch.ts — the one generic batch tool (D3, principle 8).
 //
 // `batch({ op?, ops: [ {op?, nodeId, ...params}, ... ] }) → { results, errors[] }`
 //
@@ -20,7 +20,7 @@
 //   errors:  [{ index, op, error, code }]              — the failures, summarized
 // `warnings?` carries the SAME server-side writer warnings a direct call would
 // emit (e.g. GRID-only `layout` keys on an H/V mode), so a batched op is not a
-// silent lossy conversion (D3/T7).
+// silent lossy conversion (D3/principle 10).
 // A SERVER-side conversion failure (e.g. a malformed atom), a failed entry
 // VALIDATION or a missing op is recorded as that entry's error WITHOUT being
 // sent to the plugin, and the entry is sent as a no-op marker so the plugin's
@@ -116,7 +116,7 @@ type EntryResult = {
   ok: boolean
   result?: unknown
   error?: string
-  /** Server-side writer warnings for this op (D3/T7), when any. */
+  /** Server-side writer warnings for this op (D3/principle 10), when any. */
   warnings?: string[]
 }
 
@@ -317,7 +317,7 @@ const convertUpdateNode = (
     nodeId?: string
     patch?: NodeSpecPatch
   }
-  // D3/T7: thread the writer warnings sink so a batched update_node surfaces the
+  // D3/principle 10: thread the writer warnings sink so a batched update_node surfaces the
   // SAME per-op warnings (e.g. GRID-only layout keys, an unknown patch key)
   // a direct update_node does — no longer a silent lossy conversion.
   const spec = specToFigma(patch ?? {}, warnings, nodeId)
@@ -418,13 +418,13 @@ const convertUpdateStyles = (
 const convertDeleteStyles = (
   params: Record<string, unknown>,
 ): Record<string, unknown> => {
-  // A delete carries no grammar (T8 — nothing to convert), which is why this
+  // A delete carries no grammar (principle 11 — nothing to convert), which is why this
   // op reached batch with no converter at all. But CONVERTERS also carries the
   // INDEX-TAGGING the plugin's index-aligned reply depends on: it answers
   // {results:[{id,index}], errors:[{index,error}]} built from `entry.index`,
   // so an untagged entry comes back with index undefined and JSON.stringify
   // drops it. The agent then cannot map one style's failure back to its input
-  // (tool-surface.md:371). The standalone handleDeleteStyles tags them; this
+  // (tool-surface.md, *Write — design system (8)*). The standalone handleDeleteStyles tags them; this
   // makes the batch path agree.
   const { styles } = params as {
     styles: Record<string, unknown>[]
@@ -522,7 +522,7 @@ const convertUpdateVariables = (
 /**
  * Ops that need grammar atom → Figma object conversion before the plugin runs.
  * Each converter takes an optional warnings sink so a lossy conversion (e.g.
- * a `var()` wrapper the surface cannot bind) surfaces per-op (D3/T7).
+ * a `var()` wrapper the surface cannot bind) surfaces per-op (D3/principle 10).
  */
 const CONVERTERS: Record<
   string,
@@ -544,7 +544,7 @@ const CONVERTERS: Record<
  * Convert one entry's params for `op`. Pass-through for ops with no server-side
  * grammar conversion; the CONVERTERS map handles the atom-consuming ones. Throws
  * on a malformed atom (the caller records it as that entry's error). Collects
- * any server-side writer warnings onto the returned op (D3/T7).
+ * any server-side writer warnings onto the returned op (D3/principle 10).
  */
 const convertOp = (
   op: string,
@@ -737,7 +737,7 @@ export const handleBatch = async (
           | undefined
         const op = effectiveOps[index] ?? null
         // Server-side writer warnings for this op (e.g. update_node GRID-only
-        // layout keys on an H/V mode), collected during conversion (D3/T7).
+        // layout keys on an H/V mode), collected during conversion (D3/principle 10).
         const opWarnings = converted[index]?.warnings
         if (reply === undefined) {
           return {

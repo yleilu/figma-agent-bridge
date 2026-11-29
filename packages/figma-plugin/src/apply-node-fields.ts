@@ -8,7 +8,7 @@
 //
 // Contract mirrors the writer: assign a field ONLY when the corresponding
 // spec key is present (omission ≠ clear — an `undefined` spec value must
-// leave an existing node value untouched). T7 feature-detect (`'x' in node`)
+// leave an existing node value untouched). Principle 10 feature-detect (`'x' in node`)
 // before every assign: a node type that cannot carry a field is a silent
 // no-op, never a throw.
 
@@ -30,7 +30,7 @@ export type StrokeGeometrySpec = {
  * Apply stroke geometry (cap/join/miter) to a node.
  *
  * Each field is independent and set ONLY when present on `spec`, mirroring
- * the writer's pure-emit contract. T7 feature-detect: a node type without
+ * the writer's pure-emit contract. Principle 10 feature-detect: a node type without
  * e.g. `strokeMiterLimit` (no strokes mixin) silently skips that field.
  */
 export const applyStrokeGeometry = (
@@ -74,7 +74,7 @@ export type StrokeWeightsTarget = Partial<{
  * (`IndividualStrokesMixin`) and nowhere else, so this is the one applier that
  * has to SAY something when it cannot do the job: a VECTOR asked for
  * `stroke([0,0,1,0])` can only take one weight, and silently taking the top
- * one — 0 — is how a divider became invisible. Feature-detect (T7), and when
+ * one — 0 — is how a divider became invisible. Feature-detect (principle 10), and when
  * the sides cannot survive, collapse to the top side and warn.
  *
  * The warning lives here rather than in the server's writer because only here
@@ -162,7 +162,7 @@ const reviveExportSetting = (setting: unknown): unknown => {
 /**
  * Apply export presets to a node. Each entry's `constraint` tuple is revived
  * to Figma's `{type,value}` object shape (see `reviveExportSetting`) before
- * assignment. T7 feature-detect: a node type without `exportSettings` (no
+ * assignment. Principle 10 feature-detect: a node type without `exportSettings` (no
  * export mixin) silently no-ops.
  */
 export const applyExportSettings = (
@@ -184,7 +184,7 @@ export type GridsTarget = Partial<{ layoutGrids: unknown }>
  * COMPLETE Figma `LayoutGrid` objects (via `atomToGrid`) and emits them as
  * `spec.grids`; Figma's own property is **`layoutGrids`**, not `grids` — the
  * caller is responsible for any wire-format revival (e.g. `'auto'` →
- * `Infinity`) before calling this. T7 feature-detect: a node type without
+ * `Infinity`) before calling this. Principle 10 feature-detect: a node type without
  * `layoutGrids` (e.g. not a frame) silently no-ops.
  */
 export const applyGrids = (
@@ -196,7 +196,7 @@ export const applyGrids = (
   }
 }
 
-// ─── warn-on-no-op (T7) ───────────────────────────────────────────────────────
+// ─── warn-on-no-op (principle 10) ───────────────────────────────────────────────────────
 
 /**
  * capability key → spec key. A field the target node type does not carry is
@@ -250,7 +250,7 @@ export const capabilityWarnings = (
   return out
 }
 
-// ─── geometry: prove the write (T7) ───────────────────────────────────────────
+// ─── geometry: prove the write (principle 10) ───────────────────────────────────────────
 //
 // `size` and `position` are the two fields Figma ACCEPTS and then overrules.
 // Nothing throws, nothing is dropped by a capability guard, and the node simply
@@ -873,7 +873,7 @@ const NAMED_PLACEMENTS = 3
  * reply, and the B29 default puts `mode:'V'` on every frame-like node that
  * states no layout — so one careless tree hits every child at once, and fifty
  * children cost fifty near-identical lines. This module already answers that
- * with one line and a count (`setRangeProperty`'s `declined` set, T4).
+ * with one line and a count (`setRangeProperty`'s `declined` set, principle 7).
  *
  * One child still reads as the singular sentence. Nothing is aggregated away
  * that a caller would have to reconstruct: the first few children are named
@@ -1289,7 +1289,7 @@ export const deadWrapWarning = (
  * Both axes go in ONE try, exactly as this write has always been made: Figma
  * refuses `FILL` unless the node is a child of an auto-layout frame, and `HUG`
  * unless the node is an auto-layout frame itself, and a refusal is a degrade
- * (T7) rather than a lost node — the caller is told and the build continues.
+ * (principle 10) rather than a lost node — the caller is told and the build continues.
  *
  * A FILL or HUG axis makes Figma RESIZE the node, which is why this applier
  * exists as its own unit (B60). On the `create_tree` path the resize has to
@@ -1385,7 +1385,7 @@ export const applyMinMax = (
   for (const field of CLAMP_FIELDS) {
     const value = spec[field]
     if (value === undefined) continue
-    // T7 feature-detect: a node type that carries no clamp at all (a SLICE, a
+    // Principle 10 feature-detect: a node type that carries no clamp at all (a SLICE, a
     // page-level target under update_node) is a no-op with a note, never a
     // throw — there is no parent that could make the write legal.
     if (!(field in node)) {

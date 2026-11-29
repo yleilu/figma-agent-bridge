@@ -464,7 +464,7 @@ describe('SelfWriteAttributor', () => {
     it('STAMPS a page record whose id the agent touched', () => {
       // set_current_page's pageId is harvested like any other id. Delivery is
       // deferred, so the in-flight flag alone would let the agent's own page
-      // switch back in as "the user just switched page" (T7) — but the drop is
+      // switch back in as "the user just switched page" (principle 10) — but the drop is
       // the consumer's: the session that navigated discards its own at ingest
       // while the OTHERS learn that the page changed under them.
       const f = createSelfWriteAttributor(

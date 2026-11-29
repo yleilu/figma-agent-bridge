@@ -51,7 +51,7 @@ export type RemovedNode = {
   type: string
 }
 
-/** How many removed nodes a warning names before it counts the rest (T4). */
+/** How many removed nodes a warning names before it counts the rest (principle 7). */
 const NAMED_IN_WARNING = 5
 
 /**
@@ -97,7 +97,7 @@ export const slotContentIn = (
  * A refusal is expected and is NOT an error: the master's own slot content is
  * a mirror Figma will not let anyone remove on its own, and the instance's
  * removal a moment later takes it. Only what really left is reported, so the
- * reply never claims a deletion that did not happen (T7).
+ * reply never claims a deletion that did not happen (principle 10).
  */
 export const removeSlotContent = (
   root: LiveNode,

@@ -185,7 +185,7 @@ assert a shipped scale. Never error. Do the same when `figma-bridge-prefs` is
 present but its `review-standards` is missing or unparseable. Use internal consistency
 instead. Flag spacing that is inconsistent with the file's own prevailing step. That step
 is the value used most across siblings. See `docs/specs/customization.md` §11 in the repo
-(not shipped) (P1).
+(not shipped) (principle 14).
 
 Severity:
 

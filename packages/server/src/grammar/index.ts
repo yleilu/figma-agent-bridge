@@ -1,6 +1,6 @@
 // grammar/index.ts — the atom-grammar engine public API.
 //
-// One grammar, both faces (T8). The wrapper (style()/var()) and the
+// One grammar, both faces (principle 11). The wrapper (style()/var()) and the
 // {…} attr channel are parsed ONCE (parse-atom) and re-emitted ONCE
 // (render-atom); the typed converters in figma-paint map an atom AST to
 // and from Figma Paint/Effect/FontName/stroke objects.

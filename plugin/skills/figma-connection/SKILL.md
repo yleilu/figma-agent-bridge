@@ -21,7 +21,7 @@ server. Then fix it.
 
 Every file tool needs a `fileKey`. Run `connect` or `status` first. Read the target
 file's `fileKey` from `status().joined[]` or from `connect().available[]`. Pass that
-`fileKey` on every file-addressed call. The server never guesses which file (B3).
+`fileKey` on every file-addressed call. The server never guesses which file (principle 3).
 
 - **Multiple files:** one agent can drive several files at once. Address each file by
   its own `fileKey`.
@@ -42,7 +42,7 @@ exceptions. They take no per-call `fileKey`.
 ## What a mismatch means
 
 A version mismatch is a **breaking major.minor version skew**. The app-semver handshake
-(principle B2, see `version-handshake.md`) compares the Figma plugin's reported version
+(principle 2, see `version-handshake.md`) compares the Figma plugin's reported version
 to the server's version on connect. The handshake ignores patch differences. A minor or
 major difference fires the error:
 

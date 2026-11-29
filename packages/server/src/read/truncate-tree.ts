@@ -135,7 +135,7 @@ const truncateByDepth = (
 }
 
 /**
- * The always-on response cap (tool-surface.md:155, D4). Omitting `budget`
+ * The always-on response cap (tool-surface.md, Rule B and D4). Omitting `budget`
  * SELECTS this — it is never a request for an unbounded read.
  */
 export const DEFAULT_BUDGET = 20_000
@@ -145,7 +145,7 @@ export const DEFAULT_BUDGET = 20_000
  *
  * Depth chooses WHERE truncation lands; the budget decides WHETHER it
  * happens. The two compose rather than replace each other, so no combination
- * of arguments returns an unbounded tree (T10).
+ * of arguments returns an unbounded tree (principle 13).
  *
  * Semantics:
  *   - neither → depth 0 (root only, children stubbed), capped

@@ -1,7 +1,7 @@
 // metadata.ts — node metadata & prototype reads (get_reactions / get_plugin_data)
 // plus the handoff annotations read (get_annotations).
 //
-// All three are degrade-aware (T7): the plugin returns a {warnings:[...]} degrade
+// All three are degrade-aware (principle 10): the plugin returns a {warnings:[...]} degrade
 // rather than throwing when a node is missing or an API is unavailable / editor-
 // gated. The server surfaces those warnings in the emitted object and NEVER
 // throws on the degrade path. A plugin-side {error} is surfaced as an error.
@@ -26,9 +26,9 @@ import {
  * { nodeId, reactions[], warnings? } (a degrade with empty reactions + a warning
  * when the node is missing or has no reactions API). The plugin returns the full
  * doc-bounded list cheaply; the SERVER bounds the AGENT-CONTEXT by paginating it
- * through paginateList (T10) — `limit` defaults to 100, an opaque `cursor`
+ * through paginateList (principle 13) — `limit` defaults to 100, an opaque `cursor`
  * continues when truncated. The degrade `warnings` still ride on the SUCCESS
- * envelope (T7), machine-readable and never thrown.
+ * envelope (principle 10), machine-readable and never thrown.
  */
 export const handleGetReactions = async (
   {
@@ -62,7 +62,7 @@ export const handleGetReactions = async (
       Array.isArray(raw.reactions) ? raw.reactions : []
     ) as { id?: string }[]
 
-    // T10 — bound the AGENT-CONTEXT: slice the reactions list to one page.
+    // Principle 13 — bound the AGENT-CONTEXT: slice the reactions list to one page.
     let bounded
     try {
       bounded = paginateList(results, { limit, cursor })
@@ -85,7 +85,7 @@ export const handleGetReactions = async (
     if (bounded.cursor !== undefined) {
       out.cursor = bounded.cursor
     }
-    // T7 — the degrade warnings ride on the SUCCESS envelope, even when paged.
+    // Principle 10 — the degrade warnings ride on the SUCCESS envelope, even when paged.
     if (raw.warnings !== undefined) {
       out.warnings = raw.warnings
     }
@@ -154,16 +154,16 @@ export const handleGetPluginData = async (
   }
 }
 
-// ─── get_annotations (editorType-gated → degrade per T7) ──────────────────────
+// ─── get_annotations (editorType-gated → degrade per principle 10) ──────────────────────
 
 /**
  * Read a node's (or the current selection's) annotations. The annotations API
  * is editorType-gated, so the plugin degrades to
  * { results:[], warnings:['Annotations API unavailable…'] } rather than throwing
  * when it is absent. The plugin returns the full doc-bounded list cheaply; the
- * SERVER bounds the AGENT-CONTEXT by paginating it through paginateList (T10) —
+ * SERVER bounds the AGENT-CONTEXT by paginating it through paginateList (principle 13) —
  * `limit` defaults to 100, an opaque `cursor` continues when truncated. The
- * editorType-gated degrade `warnings` still ride on the SUCCESS envelope (T7),
+ * editorType-gated degrade `warnings` still ride on the SUCCESS envelope (principle 10),
  * NEVER thrown.
  */
 export const handleGetAnnotations = async (
@@ -198,7 +198,7 @@ export const handleGetAnnotations = async (
       Array.isArray(raw.results) ? raw.results : []
     ) as { id?: string }[]
 
-    // T10 — bound the AGENT-CONTEXT: slice the annotations list to one page.
+    // Principle 13 — bound the AGENT-CONTEXT: slice the annotations list to one page.
     let bounded
     try {
       bounded = paginateList(results, { limit, cursor })
@@ -221,7 +221,7 @@ export const handleGetAnnotations = async (
     if (bounded.cursor !== undefined) {
       out.cursor = bounded.cursor
     }
-    // T7 — the editorType-gated degrade warnings ride on success, even when paged.
+    // Principle 10 — the editorType-gated degrade warnings ride on success, even when paged.
     if (raw.warnings !== undefined) {
       out.warnings = raw.warnings
     }
@@ -266,11 +266,11 @@ export const handleSetPluginData = async (
   }
 }
 
-// ─── set_reactions (T7; twin of get_reactions) ────────────────────────────────
+// ─── set_reactions (principle 10; twin of get_reactions) ────────────────────────────────
 
 /**
  * Replace a node's prototype reactions. The plugin feature-detects
- * setReactionsAsync and degrades to {id, warnings:[…]} (T7) rather than
+ * setReactionsAsync and degrades to {id, warnings:[…]} (principle 10) rather than
  * throwing when the API is unavailable or the assignment fails; only a missing
  * node yields {error}. formatMutationResult surfaces the degrade warnings as
  * success, the node-not-found error as an error.
@@ -296,11 +296,11 @@ export const handleSetReactions = async (
   }
 }
 
-// ─── set_annotations (T7 editorType-gated; twin of get_annotations) ───────────
+// ─── set_annotations (principle 10 editorType-gated; twin of get_annotations) ───────────
 
 /**
  * Replace a node's annotations. The plugin feature-detects the annotations API
- * and degrades to {id, warnings:[…]} (T7) rather than throwing when it is
+ * and degrades to {id, warnings:[…]} (principle 10) rather than throwing when it is
  * unavailable in the current editor; only a missing node yields {error}.
  * formatMutationResult surfaces the degrade warnings as success.
  */

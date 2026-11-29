@@ -267,7 +267,7 @@ describe('segmentsToRuns', () => {
     )
   })
 
-  // T10: per-character styling is unbounded. Cap it, and REPORT the cap.
+  // Principle 13: per-character styling is unbounded. Cap it, and REPORT the cap.
   it('caps a pathological segment list and reports what it dropped', () => {
     const many = Array.from({ length: 250 }, (_, i) =>
       seg(i, i + 1, i % 2 === 0 ? 'Bold' : 'Regular'),

@@ -87,7 +87,7 @@ values.
 > user's `figma-bridge-prefs` may raise these to a strict/proactive level. It may also
 > supply concrete values: tokens, spacing scale, type ramp, naming, file organization,
 > data display, and breakpoint widths. See `docs/specs/customization.md` in the repo
-> (not shipped) (P1).
+> (not shipped) (principle 14).
 
 ---
 
@@ -186,7 +186,7 @@ create accepts `name`, and nothing enforces it server-side. `figma-bridge-prefs`
 `references/house-style.md` holds the concrete convention as a user preference. The
 convention is descriptive PascalCase / Title-Case, with the mandatory component `/`
 taxonomy (`Button/Primary`). This skill ships only the floor. See
-`docs/specs/customization.md` §11 in the repo (not shipped) (P1).
+`docs/specs/customization.md` §11 in the repo (not shipped) (principle 14).
 
 ---
 

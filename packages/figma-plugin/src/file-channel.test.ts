@@ -22,7 +22,7 @@ describe('deriveChannel', () => {
   })
 })
 
-describe('isTargetMismatch (B3 guard)', () => {
+describe('isTargetMismatch (principle 3 guard)', () => {
   it('does not refuse when the command targets this file', () => {
     expect(isTargetMismatch('fk1', 'fk1')).toBe(false)
   })

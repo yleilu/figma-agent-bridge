@@ -6,7 +6,7 @@
 //   create_tree first, then promote the returned id.
 //   → COMMANDS.CREATE_COMPONENT → {id,key,name,type}.
 // update_component: add/edit/delete componentPropertyDefinitions, set the
-//   description, expose nested instances (T7-gated), create slots. A slot entry
+//   description, expose nested instances (gated, principle 10), create slots. A slot entry
 //   is a bare name (which IS `{name}`) or `{name, …spec}` — the spec is CONVERTED
 //   here on the shared write face (slotEntryToFigma) so the plugin applies it
 //   to the fresh slot through its ordinary apply pipeline (B30); conversion
@@ -17,17 +17,17 @@
 // combine_variants: combine ≥2 components into a variant set (handler-guarded
 //   <2). Returns the set's `key` (read/write symmetry) + warns when source
 //   names don't use the "Property=Value" axis convention (multi-axis nudge,
-//   T7/T9). → COMMANDS.COMBINE_VARIANTS → {id,key,name,type,variantAxes,warnings}.
+//   principles 10 and 12). → COMMANDS.COMBINE_VARIANTS → {id,key,name,type,variantAxes,warnings}.
 // swap_component: point an instance at a different main component — LOCAL by
 //   mainComponentId OR REMOTE by `key` (resolved via importComponentByKeyAsync,
-//   T7-gated). LOCAL wins if both given. Swap/import failures degrade (T7). →
+//   gated, principle 10). LOCAL wins if both given. Swap/import failures degrade (principle 10). →
 //   COMMANDS.SWAP_COMPONENT → {id,mainComponent,warnings}.
 // set_instance: set instance properties via setProperties and/or apply per-node
 //   overrides (overrides degrade — not yet applied). → COMMANDS.SET_INSTANCE.
 //   The plugin echoes the RAW Figma componentProperties ({ [name]:{type,value} });
 //   the SERVER splits it through splitComponentProperties into the SAME
 //   { variantProperties?, componentProperties? } shape get_node / get_components
-//   emit, so the write-echo round-trips its READ twin exactly (T2). →
+//   emit, so the write-echo round-trips its READ twin exactly (principle 5). →
 //   {id, variantProperties?, componentProperties?, warnings}.
 //
 // All but set_instance route through formatMutationResult: null → failure text,
@@ -261,7 +261,7 @@ export const handleSetInstance = async (
       return pluginError(result.error)
     }
 
-    // T2: split the plugin's RAW Figma componentProperties echo
+    // Principle 5: split the plugin's RAW Figma componentProperties echo
     // ({ [name]:{type,value} }) into the SAME { variantProperties?,
     // componentProperties? } shape get_node / get_components emit, so the write
     // echo round-trips its READ twin exactly.
