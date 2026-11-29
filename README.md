@@ -41,7 +41,7 @@ See [docs/specs/tool-surface.md](docs/specs/tool-surface.md) for the full tool c
 
 The Claude Code plugin and the standalone server both resolve from the
 `figma-agent-bridge` package on npm. Each GitHub release carries the matching
-`figma-plugin.zip`. All three routes below work today.
+`figma-plugin.zip`. All three routes below work.
 
 Every route needs [Bun](https://bun.sh) and the Figma desktop app. A Figma plugin
 arrives by manifest import. The browser cannot import a manifest.
@@ -180,8 +180,18 @@ public. Neither one is offered. See
 
 ## Status
 
-Actively developed, pre-1.0. Breaking changes are possible. Releases ship on npm
-and on this repository's [releases page](https://github.com/yleilu/figma-agent-bridge/releases).
+Releases ship on npm and on this repository's
+[releases page](https://github.com/yleilu/figma-agent-bridge/releases). The version
+uses semver, shifted down one level:
+
+- A release that breaks compatibility raises the minor version.
+- A patch release breaks nothing.
+- A major release marks a milestone. It has no compatibility meaning.
+
+The server and the Figma plugin must have the same major and minor version. On a
+difference, each tool call fails with an error that names the mismatch. See
+[docs/specs/dev-ops.md](docs/specs/dev-ops.md) §6.5 and
+[docs/specs/version-handshake.md](docs/specs/version-handshake.md).
 
 ## Acknowledgments
 
