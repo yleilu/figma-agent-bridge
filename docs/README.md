@@ -24,7 +24,7 @@ It never means "the spec is stale".
 | 1 | **Principles** — unbreakable rules | `principles.md` |
 | 2 | **Specs** — agreed designs; the only truth for intended behaviour | `specs/` |
 | 3 | **Code + governed content** — code, READMEs, plans | repo, `scratch/plans/` |
-| 4 | **Independent docs** — notes with no governing spec | `reference/`, `research/` |
+| 4 | **Independent docs** — notes with no governing spec | `reference/`, `scratch/` |
 
 Two gates. A principle changes only with explicit human approval. A spec's intent or
 mandated mechanism changes the same way. Propose the change, wait, then write it. An agent may
@@ -41,7 +41,6 @@ skill for the full procedure.
 | `vocabulary.md` | the verb and noun tables every doc uses | content rules, which live in principles and specs |
 | `deferred-capabilities.md` | **the TBD list** — see below, it is the most misused file here | bugs, roadmap, wishes |
 | `reference/` | verified external facts: Figma API behaviour, coverage checklists | our design decisions |
-| `decisions/`, `research/` | one-off investigations, dated, kept for provenance | anything still changing |
 | `milestones/` | historical build records (M1-M4) | current work |
 | `live-verification.md` | how to verify against a real Figma session | findings from doing so |
 | `release-checklist.md` | the release procedure | release history |
