@@ -83,7 +83,7 @@ export type LayoutTarget = {
   layoutWrap: 'NO_WRAP' | 'WRAP'
   // GRID fields (M12) — optional in the structural type so that runtimes
   // without GRID support remain structurally assignable. Presence is checked
-  // at runtime via `'gridRowCount' in frame` (T7 feature-detect).
+  // at runtime via `'gridRowCount' in frame` (principle 10 feature-detect).
   gridRowCount?: number
   gridColumnCount?: number
   gridRowGap?: number
@@ -365,7 +365,7 @@ const droppedMessage = (
  * contract mirror). Each written field is read back; a mismatch is rewritten
  * once and then, if it still refuses, named on `warnings` (B58).
  *
- * T7 feature-detect for GRID: a runtime without `gridRowCount` etc. gets no
+ * Principle 10 feature-detect for GRID: a runtime without `gridRowCount` etc. gets no
  * assignment and one capability warning on the optional `warnings` sink.
  */
 export const applyLayout = (
@@ -373,7 +373,7 @@ export const applyLayout = (
   layout: AppliedLayout,
   warnings?: string[],
 ): void => {
-  // GRID-mode fields (M12). Feature-detect (T7): a runtime that does not expose
+  // GRID-mode fields (M12). Feature-detect (principle 10): a runtime that does not expose
   // them gets ONE warning naming the capability, not four dropped-write
   // reports — an absent property is not a refused one.
   if (

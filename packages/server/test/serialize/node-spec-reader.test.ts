@@ -63,7 +63,7 @@ describe('toNodeSpec — atom-grammar leaves', () => {
     expect(spec.radius).toBe('8')
   })
 
-  it('elides an all-zero per-corner group (T4 default)', () => {
+  it('elides an all-zero per-corner group (principle 7 default)', () => {
     const spec = toNodeSpec(
       {
         id: '9:2',
@@ -76,7 +76,7 @@ describe('toNodeSpec — atom-grammar leaves', () => {
     expect(spec.radius).toBeUndefined()
   })
 
-  it('emits position from relativeTransform (T1/T2 round-trip)', () => {
+  it('emits position from relativeTransform (principles 4 and 5 round-trip)', () => {
     const spec = toNodeSpec(raw, { depth: -1 })
     // relativeTransform [[1,0,100],[0,1,200]] → [x,y] translation.
     expect(spec.position).toEqual([100, 200])
@@ -734,7 +734,7 @@ describe('toNodeSpec — constraints REST→Plugin vocab', () => {
 // and the writer emits all four, but the READ dropped them: a min could only be
 // proved by its geometric effect, and nothing told an auditing agent whether a
 // node hugs at 240 because of a floor or because its content happens to be 240.
-// A field the surface writes must be a field the surface reads (T2).
+// A field the surface writes must be a field the surface reads (principle 5).
 
 describe('toNodeSpec — min/max size read-back (B54)', () => {
   const box = (over: Record<string, unknown>): NodeSpec =>
@@ -778,7 +778,7 @@ describe('toNodeSpec — min/max size read-back (B54)', () => {
   it('omits a cleared field rather than emitting null noise', () => {
     // `minHeight: null` is how Figma reports "no floor", and how the write
     // clears one. Emitting it on every node would put four null keys on every
-    // node in a large read for no information (T4).
+    // node in a large read for no information (principle 7).
     const spec = box({ minWidth: 100, minHeight: null })
     expect(spec.minWidth).toBe(100)
     expect('minHeight' in spec).toBe(false)
@@ -916,7 +916,7 @@ describe('toNodeSpec — lossless round-trip through specToFigma (non-image)', (
   it('fills survive read→write deep-equal', () => {
     const spec = toNodeSpec(raw, { depth: -1 })
     const fills = spec.fills as string[]
-    // specToFigma drops the var() wrapper to the literal (T2). The lossless
+    // specToFigma drops the var() wrapper to the literal (principle 5). The lossless
     // claim is the grammar inverse: atomToPaint(atom) === written paint.
     const written = specToFigma({ fills }).fills
     expect(written).toEqual(fills.map(atomToPaint))
@@ -951,7 +951,7 @@ describe('toNodeSpec — fidelity guard', () => {
       ),
     ).text()
     // Structural guard: get_node's reader must never pull in the budget
-    // truncator (fidelity-first, T2). Assert on the import, not a bare word
+    // truncator (fidelity-first, principle 5). Assert on the import, not a bare word
     // (a comment mentioning "budget" must not false-positive).
     expect(src).not.toContain('read/budget')
     expect(src).not.toContain("from '../read/budget'")
@@ -1381,7 +1381,7 @@ describe('toNodeSpec — explicitVariableModes read-back (M13)', () => {
   })
 })
 
-// ─── B1: gradient angle from gradientHandlePositions (T2 round-trip) ────────────
+// ─── B1: gradient angle from gradientHandlePositions (principle 5 round-trip) ────────────
 //
 // JSON_REST_V1 emits gradientHandlePositions instead of gradientTransform.
 // The reader must derive the angle from the handle vector; previously it fell
@@ -1856,8 +1856,8 @@ describe('toNodeSpec — stroke cap/join/miter read-back', () => {
   })
 
   // This test used to assert `stroke(2){join=MITER, miter=4}` — the default
-  // noise itself — which locked the defect in place. expression-formats.md:276
-  // says a key is "only emitted when non-default (T4)", and the spec's worked
+  // noise itself — which locked the defect in place. expression-formats.md
+  // says a key is "only emitted when non-default (principle 7)", and the spec's worked
   // example of a read (:286) is `stroke(1, {align=INSIDE})`, carrying neither.
   // Eliding a default is lossless: the writer sends nothing and Figma keeps the
   // same value, so the round-trip is unaffected.
@@ -1970,7 +1970,7 @@ describe('toNodeSpec — stroke cap/join/miter read-back', () => {
 
 // ─── per-side stroke weights (B27) ───────────────────────────────────────────
 //
-// expression-formats.md:192 has always promised `stroke([t,r,b,l])`, and Figma
+// expression-formats.md (*Stroke geometry*) has always promised `stroke([t,r,b,l])`, and Figma
 // carries the four sides on frame-like and RECTANGLE nodes
 // (IndividualStrokesMixin). The single commonest divider in table/list design
 // is `stroke([0,0,1,0])` — a bottom rule — and collapsing it to the TOP side
@@ -2123,7 +2123,7 @@ describe('toNodeSpec — per-side stroke weights', () => {
 // Figma keeps a default strokeWeight (and strokeAlign) on every node whether or
 // not a stroke exists, so gating the atom on `strokeWeight > 0` alone put
 // `stroke(1){align=INSIDE}` on every FRAME, RECTANGLE and TEXT ever read — 33
-// characters per node describing a stroke that is not there (T4 cost, T7
+// characters per node describing a stroke that is not there (principle 7 cost, principle 10
 // honesty). expression-formats.md frames the atom as "the stroke's GEOMETRY":
 // no stroke, no geometry.
 
@@ -2556,9 +2556,9 @@ describe('toNodeSpec — IMAGE paint read-back (rot/tile/op/blend/vis)', () => {
 
   // B11. JSON_REST_V1 spells the Plugin API's CROP as STRETCH — and STRETCH is
   // not an ImagePaint.scaleMode at all, so passing it through hands the agent a
-  // value its own next write cannot mean (T2). FILL/FIT/TILE are spelled the
+  // value its own next write cannot mean (principle 5). FILL/FIT/TILE are spelled the
   // same on both sides; FILL is additionally Figma's default and stays elided
-  // (T4). Asserting the emitted VALUE, not merely that a round-trip is
+  // (principle 7). Asserting the emitted VALUE, not merely that a round-trip is
   // accepted: the write face copies `scale` into `scaleMode` with no enum
   // check, so an acceptance assertion passes with the bug present.
   it.each([
@@ -2697,7 +2697,7 @@ describe('toNodeSpec — hidden paints survive the read', () => {
 //
 // The reader cannot render VIDEO / PATTERN / SHADER paints yet. Dropping them
 // is survivable; dropping them SILENTLY is not — the agent is handed a fills
-// array that looks complete (T7: never hide what the surface could not do).
+// array that looks complete (principle 10: never hide what the surface could not do).
 describe('toNodeSpec — unmappable paints warn', () => {
   it('warns, naming the paint type, when a fill cannot be rendered', () => {
     const spec = toNodeSpec(
@@ -2936,7 +2936,7 @@ describe('toNodeSpec — text.runs', () => {
     expect(spec.warnings).toBeUndefined()
   })
 
-  // T10: the plugin caps the projection. A short list is never allowed to look
+  // Principle 13: the plugin caps the projection. A short list is never allowed to look
   // like the whole truth.
   it('warns rather than truncating silently when the cap bit', () => {
     const spec = toNodeSpec(

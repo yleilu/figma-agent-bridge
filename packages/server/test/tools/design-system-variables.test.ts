@@ -3,7 +3,7 @@
 // bind_variable routes through formatMutationResult so a plugin-side {error}
 // (which figma-client resolves through, since it only rejects on the WS-level
 // error field) is surfaced as an error — NOT mistaken for success. A
-// {id,warnings:[...]} degrade (T7 feature-detect/warn) is success-with-warning.
+// {id,warnings:[...]} degrade (principle 10 feature-detect/warn) is success-with-warning.
 
 import { describe, expect, it } from 'bun:test'
 import YAML from 'yaml'
@@ -479,7 +479,7 @@ describe('handleGetVariables', () => {
     ).toBe(true)
   })
 
-  // T10 — server-side pagination over the top-level COLLECTIONS list. The plugin
+  // Principle 13 — server-side pagination over the top-level COLLECTIONS list. The plugin
   // returns all collections; the SERVER bounds the AGENT-CONTEXT via paginateList.
   const manyCollections = (n: number) => ({
     results: Array.from({ length: n }, (_, i) => ({
@@ -656,7 +656,7 @@ describe('handleBindVariable — clear (B58)', () => {
 //
 // `get_variables` keyed `valuesByMode` by MODE ID while `create_variables` and
 // `update_variables` consume mode NAMES, so a read-modify-write cycle needed a
-// hand-built modeId→name join against the sibling `modes` array — the same T2
+// hand-built modeId→name join against the sibling `modes` array — the same principle 5
 // gap `aliases` was fixed for in B2, left open one field over.
 describe('get_variables keys valuesByMode by mode NAME (I70)', () => {
   const collection = (

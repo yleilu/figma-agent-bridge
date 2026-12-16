@@ -218,7 +218,7 @@ describe('truncateTree', () => {
   })
 })
 
-// ─── the budget is always on (tool-surface.md:155, D4) ────────────────────────
+// ─── the budget is always on (tool-surface.md, Rule B and D4) ─────────────────
 //
 // Omitting `budget` selects DEFAULT_BUDGET; it is not a request for an
 // unbounded read. Depth chooses WHERE truncation lands, the budget decides

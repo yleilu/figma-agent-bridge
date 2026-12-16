@@ -303,7 +303,7 @@ describe('B62 — a doc-scoped sweep comes back whole', () => {
     const { results } = await sweep()
     const ids = results.map(r => r.id as string)
     // The fabricated address is gone, and every id left is one the export
-    // names — which is the only kind a caller can hand back (T2).
+    // names — which is the only kind a caller can hand back (principle 5).
     expect(ids).not.toContain('I487:9419;487:8704')
     expect(ids).not.toContain('I487:9419;487:8705')
     expect(ids).not.toContain('487:9419')

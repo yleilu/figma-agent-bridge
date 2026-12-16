@@ -48,7 +48,7 @@ export type FigmaVectorPath = {
    * subpaths stay one flat sequence in one `data` string).
    *
    * Sparse because it has to scale: a 500-point illustration with three
-   * rounded corners carries three entries, not five hundred (T4, T10). Absent
+   * rounded corners carries three entries, not five hundred (principles 7 and 13). Absent
    * entirely when no point is rounded — which is every vector this grammar
    * authors, so an ordinary read is unchanged.
    */

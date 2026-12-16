@@ -7,7 +7,7 @@
 // {r,g,b[,a]}, paint atom → Paint, font atom → FontName, grid atom → LayoutGrid)
 // and forwards the converted payload to the plugin; the plugin (or here, the
 // stub) just assigns it. Each handler routes through formatMutationResult so a
-// plugin-side {error} surfaces as an error and a {…,warnings} degrade (T7) is
+// plugin-side {error} surfaces as an error and a {…,warnings} degrade (principle 10) is
 // reported as success-with-warning — never a throw, never a silent no-op.
 //
 // Asserts on REAL handler output (JSON.parse of the emitted text) and on the
@@ -425,7 +425,7 @@ describe('handleUpdateVariables', () => {
     ).toBe('hello')
   })
 
-  it('reports a {…,warnings} degrade as success-with-warning (T7)', async () => {
+  it('reports a {…,warnings} degrade as success-with-warning (principle 10)', async () => {
     const result = await handleUpdateVariables(
       { collectionId: 'col:1', addModes: ['Dark'] },
       stubClient({
@@ -1246,7 +1246,7 @@ describe('handleApplyStyle', () => {
     })
   })
 
-  it('reports a {…,warnings} degrade as success-with-warning (T7)', async () => {
+  it('reports a {…,warnings} degrade as success-with-warning (principle 10)', async () => {
     const result = await handleApplyStyle(
       { nodeId: '1:1', styleId: 'S:1', field: 'text' },
       stubClient({

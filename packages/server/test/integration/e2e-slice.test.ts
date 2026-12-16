@@ -259,7 +259,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     // Edit the fill to a fresh literal and write it back through the REAL
     // handler. (The card's read-back fill is var-bound — see the fixture — so
     // we write a fresh literal, not the var() atom, which the writer would
-    // resolve to a literal anyway by the documented T2 asymmetry.)
+    // resolve to a literal anyway by the documented principle 5 asymmetry.)
     const updated = await handleUpdateNode(
       { nodeId: '1:42', patch: { fills: ['#FF0000'] } },
       scoped,
@@ -291,7 +291,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     })
   })
 
-  // 3a — warn-on-no-op (T7): a patched property that does not apply to the
+  // 3a — warn-on-no-op (principle 10): a patched property that does not apply to the
   // target node type is reported in warnings[], not silently dropped. The mock
   // models an incompatible target via a nodeId prefixed `incompat:` (no
   // layoutMode capability) — mirroring the real plugin's `'layoutMode' in node`
@@ -346,7 +346,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     ).toBe(true)
   })
 
-  // 3b — degrade consistency (T7): sizing/layoutPositioning on an incompatible
+  // 3b — degrade consistency (principle 10): sizing/layoutPositioning on an incompatible
   // node must warn-and-continue (success), NOT throw → {error}. The mock keys
   // the incompatible target off the same `incompat:` prefix.
   it('update_node degrades (warns) on sizing for an incompatible node instead of erroring', async () => {
@@ -394,7 +394,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     )
   })
 
-  // 3d — constraints warn-on-no-op (T7): patching constraints on a node that
+  // 3d — constraints warn-on-no-op (principle 10): patching constraints on a node that
   // lacks ConstraintMixin warns-and-continues (success), naming the field and
   // interpolating the actual node type — matching the opacity/layout path.
   it('update_node warns (not errors) when constraints are patched onto an incompatible node', async () => {
@@ -489,7 +489,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     expect(spec.stroke).toBe('stroke(2){align=INSIDE}')
   })
 
-  // 3d-ter — and the T7 half: a node type WITHOUT per-side support still
+  // 3d-ter — and the principle 10 half: a node type WITHOUT per-side support still
   // degrades to a warning, now raised where the node type is known.
   it('update_node warns when per-side stroke weights hit a node that cannot carry them', async () => {
     const result = await handleUpdateNode(
@@ -513,7 +513,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     )
   })
 
-  // 3e — B6 (T7 honesty): update_node on the DOCUMENT node with a name patch
+  // 3e — B6 (principle 10 honesty): update_node on the DOCUMENT node with a name patch
   // must warn-and-skip (not silently no-op). The document node's .name is
   // read-only in the plugin API; the setter silently does nothing, so the
   // honest behaviour is: push a warning and delete spec.name so the reply's
@@ -765,7 +765,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     expect(result.content[0].text).toContain('create_tree')
   })
 
-  // 8a — create_node SLOT degrades to a FRAME placeholder WITH a warning (T7):
+  // 8a — create_node SLOT degrades to a FRAME placeholder WITH a warning (principle 10):
   // the agent asked for a SLOT, gets a FRAME, and is told. The mock mirrors the
   // real plugin: SLOT is created as a FRAME and a downgrade warning rides back.
   it('create_node SLOT degrades to a FRAME placeholder with a warning', async () => {
@@ -867,7 +867,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
   // missing id forwarded as it arrived and printed back as if the caller had
   // typed it. The neighbouring `inspect({pageId?})` already means the current
   // page, and two sibling reads meaning two different things by "this page" is
-  // the T1 failure.
+  // the principle 4 failure.
   it('search scope=page without a pageId scans the current page and names it (I65)', async () => {
     const result = await handleSearch(
       { scope: 'page' },
@@ -1103,7 +1103,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     expect(out.selectedCount).toBe(0)
   })
 
-  // 13b — partial-skip (T7): an id that doesn't resolve is reported in
+  // 13b — partial-skip (principle 10): an id that doesn't resolve is reported in
   // warnings[] and selectedCount diverges from the requested count, rather than
   // being a silent partial. The mock models resolution (an id prefixed
   // `missing:` does not resolve).
@@ -1123,7 +1123,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     ).toBe(true)
   })
 
-  // 13c — cross-page degrade (T7): a valid id that lives on another page must
+  // 13c — cross-page degrade (principle 10): a valid id that lives on another page must
   // degrade with a warning, NOT throw → {error}. The mock models a cross-page
   // id via an `xpage:` prefix.
   it('set_selection degrades (warns) on a cross-page id instead of erroring', async () => {
@@ -1270,7 +1270,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     )
   })
 
-  // 17a'' — get_components is bounded by T10: a tight limit truncates the
+  // 17a'' — get_components is bounded by principle 13: a tight limit truncates the
   // flattened list and yields a resumable cursor over the relay. With
   // includeRemote the reply carries Button (local) + Icon (remote) = 2 entries;
   // limit:1 pages them.
@@ -1318,7 +1318,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
   // for node has existing errors" during the plugin's per-set variant
   // projection. The plugin guards each set individually so that one bad set
   // degrades to a warnings[] entry — the good components still return, the read
-  // is NOT an {error} and NOT a crash (Bug A + B; T7). Uses a dedicated mock on
+  // is NOT an {error} and NOT a crash (Bug A + B; principle 10). Uses a dedicated mock on
   // its own channel configured with componentSetError so the live degrade reply
   // is exercised end-to-end over the real relay.
   it('get_components degrades a malformed set to a warning, good components still returned', async () => {
@@ -1441,7 +1441,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
   })
 
   // 21a — get_plugin_data on a missing node degrades to empty pluginData + a
-  // 'Node not found' warning over the relay (T7), never a silent empty/error.
+  // 'Node not found' warning over the relay (principle 10), never a silent empty/error.
   it('get_plugin_data forwards a node-not-found warning over the relay', async () => {
     const result = await handleGetPluginData(
       { nodeId: 'degrade:gone' },
@@ -1473,7 +1473,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
   })
 
   // 22a — get_annotations on an unresolvable explicit nodeId degrades to an
-  // empty result WITH a 'Node not found' warning (T7), never a silent empty.
+  // empty result WITH a 'Node not found' warning (principle 10), never a silent empty.
   it('get_annotations surfaces a not-found warning for an unresolvable nodeId over the relay', async () => {
     const result = await handleGetAnnotations(
       { nodeId: 'degrade:gone' },
@@ -1492,7 +1492,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
 
   // 22b — a selection-based multi-read (NO explicit nodeId) tags each annotation
   // with its source nodeId so the flat result stays attributable /
-  // round-trippable to the single-node set_annotations writer (T2). The real
+  // round-trippable to the single-node set_annotations writer (principle 5). The real
   // plugin tags only on this no-explicit-id selection path — so the read passes
   // no nodeId, NOT a sentinel.
   it('get_annotations tags each annotation with its source nodeId on a selection-based multi-read (no explicit nodeId)', async () => {
@@ -1736,8 +1736,8 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
   })
 
   // 25b — create_variables: an alias-target-not-found degrades through the shared
-  // per-variable apply path (warn on success, never {error}) — E1 + T7.
-  it('create_variables alias-target-not-found degrades (E1 + T7)', async () => {
+  // per-variable apply path (warn on success, never {error}) — E1 + principle 10.
+  it('create_variables alias-target-not-found degrades (E1 + principle 10)', async () => {
     const result = await handleCreateVariables(
       {
         collection: 'Brand',
@@ -1891,7 +1891,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     ).toEqual({ r: 0, g: 1, b: 0, a: 1 })
   })
 
-  // 27 — update_variables degrade path reports success-with-warning (T7).
+  // 27 — update_variables degrade path reports success-with-warning (principle 10).
   it('update_variables degrade path reports success-with-warning over the relay', async () => {
     const result = await handleUpdateVariables(
       { collectionId: 'degrade:col', addModes: ['X'] },
@@ -1905,7 +1905,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
 
   // 27a1 — update_variables: a renameMode FAILURE (e.g. a duplicate / invalid
   // target name) degrades to a warning-on-success, never a throw → whole-call
-  // {error} (T7). The mock keys this off a renameModes entry whose `from` is
+  // {error} (principle 10). The mock keys this off a renameModes entry whose `from` is
   // prefixed `degrade:`.
   it('update_variables renameMode failure degrades to success-with-warning over the relay', async () => {
     const result = await handleUpdateVariables(
@@ -1925,7 +1925,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
 
   // 27a — update_variables: a setValueForMode REJECTION (e.g. a type-incompatible
   // value reaching a COLOR variable) degrades to a warning-on-success, never a
-  // throw / never {error} (T7). The mock keys this off a variable id prefixed
+  // throw / never {error} (principle 10). The mock keys this off a variable id prefixed
   // `degrade:` on an otherwise-happy collection.
   it('update_variables setValueForMode failure degrades to success-with-warning over the relay', async () => {
     const result = await handleUpdateVariables(
@@ -1999,7 +1999,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
   })
 
   // 27d — create_variables: when renameMode is feature-detected ABSENT, the
-  // default mode can't be renamed — T7 requires a warning (not a silent no-op
+  // default mode can't be renamed — principle 10 requires a warning (not a silent no-op
   // that then orphans every value keyed to the requested mode). The mock keys
   // renameMode-unavailable off a collection name prefixed `norename:`.
   it('create_variables warns when renameMode is unavailable (default mode not renamed)', async () => {
@@ -2226,7 +2226,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
     expect(out.warnings).toEqual([])
   })
 
-  // 31 — apply_style degrade path reports success-with-warning (T7).
+  // 31 — apply_style degrade path reports success-with-warning (principle 10).
   it('apply_style degrade path reports success-with-warning over the relay', async () => {
     const result = await handleApplyStyle(
       {
@@ -2241,7 +2241,7 @@ describe('M2 vertical slice e2e (mock plugin over real relay)', () => {
   })
 
   // 31a — apply_style with a NON-EXISTENT styleId is a GENUINE failure → {error}
-  // (T7 boundary: a missing style is not a degrade). The mock models this via a
+  // (principle 10 boundary: a missing style is not a degrade). The mock models this via a
   // styleId prefixed `missing:`.
   it('apply_style surfaces a non-existent styleId as an error (not a swallowed warning)', async () => {
     const result = await handleApplyStyle(

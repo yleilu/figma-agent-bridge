@@ -211,7 +211,7 @@ describe('document_changed push', () => {
     }
     await Bun.sleep(50)
 
-    // Unroutable: no buffer to reach, and inventing a route violates B3.
+    // Unroutable: no buffer to reach, and inventing a route violates principle 3.
     expect(mgr.staled).toEqual([])
 
     plugin.close()

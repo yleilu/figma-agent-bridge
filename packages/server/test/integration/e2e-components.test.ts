@@ -2,14 +2,14 @@
 // relay with the mock plugin (headless, CI). Same startRelay + createMockPlugin +
 // createFigmaClient pattern as the other integration suites, so no Figma is
 // needed. Asserts on the mock echo of the CONVERTED params (Figma objects, not
-// atom strings) and on the T7 degrade paths (warnings on success, never error).
+// atom strings) and on the principle 10 degrade paths (warnings on success, never error).
 //
 // Covers:
 //   - create_component PROMOTE-ONLY from a node id (sourceNodeId echoed; the
 //     build-from-spec overload was removed per spec).
 //   - combine_variants → COMPONENT_SET (+ handler <2 guard).
 //   - set_instance setProperties round-trip.
-//   - swap_component T7 degrade (warning on success).
+//   - swap_component principle 10 degrade (warning on success).
 //   - update_component add property + expose degrade (warning on success).
 
 import {
@@ -194,7 +194,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(data.error).toContain('not a COMPONENT')
   })
 
-  it('set_instance echo is SPLIT into the read-twin shape (C3 / T2)', async () => {
+  it('set_instance echo is SPLIT into the read-twin shape (C3 / principle 5)', async () => {
     const result = await handleSetInstance(
       {
         instanceId: 'i:1',
@@ -258,7 +258,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     ).toBe(true)
   })
 
-  // T7: a pure-read set_instance call (no properties, no overrides) mutates
+  // Principle 10: a pure-read set_instance call (no properties, no overrides) mutates
   // nothing — it must WARN rather than return a silent no-op success that an
   // agent reads as a successful write.
   it('set_instance warns on a no-op call (no properties, no overrides)', async () => {
@@ -280,7 +280,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     ).toBe(true)
   })
 
-  it('swap_component degrades (T7) — warning on success, reports the ORIGINAL main', async () => {
+  it('swap_component degrades (principle 10) — warning on success, reports the ORIGINAL main', async () => {
     // A genuinely-failed swap leaves the instance on its ORIGINAL main: the
     // real plugin re-reads getMainComponentAsync() (the original), so the mock
     // must echo the original main, NOT the requested target ('c:9').
@@ -329,9 +329,9 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect((data.warnings as unknown[]).length).toBe(0)
   })
 
-  // C2 + T7: a FAILED importComponentByKeyAsync degrades — warning on success,
+  // C2 + principle 10: a FAILED importComponentByKeyAsync degrades — warning on success,
   // NEVER {error}.
-  it('swap_component REMOTE-by-key degrades (T7) when the import fails', async () => {
+  it('swap_component REMOTE-by-key degrades (principle 10) when the import fails', async () => {
     const result = await handleSwapComponent(
       { instanceId: 'i:1', key: 'importfail:nope' },
       scoped,
@@ -365,7 +365,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(data.mainComponent).toBe('c:local')
   })
 
-  it('update_component adds a property and degrades on expose (T7)', async () => {
+  it('update_component adds a property and degrades on expose (principle 10)', async () => {
     const result = await handleUpdateComponent(
       {
         componentId: 'c:1',
@@ -402,7 +402,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(label.id).toContain('Label#')
     expect(label.type).toBe('TEXT')
     // B3: 2 warnings now: the expose degrade + the unbound-property warning
-    // (no targetNodeId given for Label). The unbound warning is the T7 fix
+    // (no targetNodeId given for Label). The unbound warning is the principle 10 fix
     // that turns the silent trap into an honest signal.
     const warnings = data.warnings as string[]
     expect(warnings.length).toBe(2)
@@ -581,8 +581,8 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
   })
 
   // B3: the unbound-targetNodeId warning surfaces on SUCCESS when targetNodeId
-  // is absent, turning the old silent trap into an honest T7 warning.
-  it('B3: add without targetNodeId emits honest unbound warning (T7)', async () => {
+  // is absent, turning the old silent trap into an honest principle 10 warning.
+  it('B3: add without targetNodeId emits honest unbound warning (principle 10)', async () => {
     const result = await handleUpdateComponent(
       {
         componentId: 'c:1',
@@ -755,7 +755,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(spec.fills).toEqual(['#141B2E'])
   })
 
-  it('B30 (T7): a failing field warns while the slot is still created and named', async () => {
+  it('B30 (principle 10): a failing field warns while the slot is still created and named', async () => {
     // `noautolayout:` models a component that is not an auto-layout frame:
     // Figma refuses FILL on its direct child. The slot must survive that —
     // created, named, and carrying every field that DID apply.
@@ -832,7 +832,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(spec.layout).toEqual({ mode: 'V', gap: 0 })
   })
 
-  it('B30 (T7): each degrade names ITS slot — two failing the same way are told apart', async () => {
+  it('B30 (principle 10): each degrade names ITS slot — two failing the same way are told apart', async () => {
     // Unattributed, these are two byte-identical strings and the agent cannot
     // tell which slot to fix. The spec promises attribution by name; this is
     // what holds the plugin to it.
@@ -858,7 +858,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(new Set(warnings).size).toBe(2)
   })
 
-  it('B30 (T7): a field the SLOT cannot carry warns instead of silently no-opping', async () => {
+  it('B30 (principle 10): a field the SLOT cannot carry warns instead of silently no-opping', async () => {
     // `text` is a real NodeSpec field, but applyTextProperties only runs for a
     // TEXT node, so on a slot the whole struct would vanish without a word.
     // That silence is what hides the headline feature failing on a node type
@@ -907,7 +907,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(spec.text).toBeUndefined()
   })
 
-  it('B37 (T7): a slot entry that states children or a type is told neither lands', async () => {
+  it('B37 (principle 10): a slot entry that states children or a type is told neither lands', async () => {
     // Live: this exact entry created the slot WITH its layout and reported
     // `slotsCreated:['Extra']`, `warnings: []`. Both keys are real patch
     // fields, so the unknown-key guard passes them, and the converter emits
@@ -988,7 +988,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     ])
   })
 
-  it('B30 (I39/T7): an unresolvable var() name degrades to a warning, literal applied', async () => {
+  it('B30 (I39/principle 10): an unresolvable var() name degrades to a warning, literal applied', async () => {
     const result = await handleUpdateComponent(
       {
         componentId: 'c:1',
@@ -1023,7 +1023,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(spec.fills).toEqual(['#141B2E'])
   })
 
-  it('B30 (T7): createSlot unavailable still skips every entry, spec or not', async () => {
+  it('B30 (principle 10): createSlot unavailable still skips every entry, spec or not', async () => {
     const result = await handleUpdateComponent(
       {
         componentId: 'noslot:c:3',
@@ -1042,7 +1042,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     )
   })
 
-  // Genuine T7 {error} boundary #1: an unresolvable componentId is a not-found
+  // Genuine principle 10 {error} boundary #1: an unresolvable componentId is a not-found
   // error (distinct from a degrade) — surfaced as {error,code}, not a warning.
   it('update_component surfaces a {error} when the component is not found', async () => {
     const result = await handleUpdateComponent(
@@ -1057,7 +1057,7 @@ describe('M3 components tools e2e (mock plugin over real relay)', () => {
     expect(data.code).toBe('NODE_NOT_FOUND')
   })
 
-  // Genuine T7 {error} boundary #2: a node that resolves but is NOT a component
+  // Genuine principle 10 {error} boundary #2: a node that resolves but is NOT a component
   // / component set is an invalid-target error, not a degrade.
   it('update_component surfaces a {error} when the node is not a component', async () => {
     const result = await handleUpdateComponent(

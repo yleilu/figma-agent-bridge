@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 export const metaSchema = z.object({
-  // fileKey the request is addressed to (B3); null when unbound. Absent on replies.
+  // fileKey the request is addressed to (principle 3); null when unbound. Absent on replies.
   fileKey: z.string().nullable().optional(),
   // Reserved header — hook-injected session id (request-envelope.md).
   sessionId: z.string().optional(),
@@ -47,7 +47,7 @@ export const registerMessageSchema = z.object({
   type: z.literal('register'),
   channel: z.string().min(1),
   fileName: z.string().nullable(),
-  // Stable per-file identity (principle B3). null when figma.fileKey is
+  // Stable per-file identity (principle 3). null when figma.fileKey is
   // unavailable (never-saved file / private API not enabled). Optional so
   // an old/unupdated plugin's register still parses (degrades to null);
   // the version handshake catches skew separately.

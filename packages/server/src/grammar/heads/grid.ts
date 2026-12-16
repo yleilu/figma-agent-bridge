@@ -115,7 +115,7 @@ const gridToAst = (g: FigmaLayoutGrid): AtomAST => {
     }
   }
   // Columns/rows-only attrs. Skip the defaulted STRETCH so a freshly-defaulted
-  // alignment never leaks back into the atom (T4 round-trip identity); an
+  // alignment never leaks back into the atom (principle 7 round-trip identity); an
   // explicit non-STRETCH alignment is still emitted.
   if (
     g.alignment !== undefined &&

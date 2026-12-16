@@ -14,7 +14,7 @@
 //
 // SPARSE on purpose: only points that differ from the node-level default
 // appear, so a 500-point illustration with three rounded corners costs three
-// entries rather than five hundred zeroes (T4, T10). The network itself is
+// entries rather than five hundred zeroes (principles 7 and 13). The network itself is
 // never sent — it is unbounded, and these few properties are all that cannot
 // already be expressed.
 //
@@ -83,7 +83,7 @@ export const cornersFromNetwork = (
  * them (verified live: a node set to ROUND reads back with ROUND on each
  * vertex). Emitting what a vertex literally holds would therefore put a dense
  * `caps=[0:ROUND,1:ROUND,…]` on every ordinary stroked vector, duplicating
- * `stroke(){cap=ROUND}` and costing tokens to say nothing (T4).
+ * `stroke(){cap=ROUND}` and costing tokens to say nothing (principle 7).
  *
  * `nodeCap` is unknown when the node's own value is `figma.mixed` — which
  * happens exactly when the vertices disagree, so falling back to Figma's

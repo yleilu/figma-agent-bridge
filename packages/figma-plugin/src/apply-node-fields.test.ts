@@ -37,7 +37,7 @@ test('applyStrokeGeometry: assigns cap/join/miter when the target carries them',
   expect(node.strokeMiterLimit).toBe(10)
 })
 
-test('applyStrokeGeometry: T7 no-op — nothing assigned, nothing thrown, when the target lacks the properties', () => {
+test('applyStrokeGeometry: principle 10 no-op — nothing assigned, nothing thrown, when the target lacks the properties', () => {
   const node = {}
   expect(() =>
     applyStrokeGeometry(node, {
@@ -83,7 +83,7 @@ test('applyStrokeGeometry: each field is independent — a target missing only o
 // table/list design, and collapsing it to the top side made it weight 0, i.e.
 // invisible. Figma carries the four sides on frame-like and RECTANGLE nodes
 // (IndividualStrokesMixin); everything else keeps the collapse, now WHERE the
-// node type is known (T7).
+// node type is known (principle 10).
 
 test('applyStrokeWeights: assigns all four sides when the target carries them', () => {
   const node = {
@@ -170,7 +170,7 @@ test('applyExportSettings: assigns when the target carries exportSettings', () =
   expect(node.exportSettings).toEqual(settings)
 })
 
-test('applyExportSettings: T7 no-op — nothing assigned, nothing thrown, when the target lacks exportSettings', () => {
+test('applyExportSettings: principle 10 no-op — nothing assigned, nothing thrown, when the target lacks exportSettings', () => {
   const node = {}
   expect(() =>
     applyExportSettings(node, [{ format: 'PNG' }]),
@@ -225,7 +225,7 @@ test('applyGrids: assigns to layoutGrids (not grids) when the target carries it'
   expect('grids' in node).toBe(false)
 })
 
-test('applyGrids: T7 no-op — nothing assigned, nothing thrown, when the target lacks layoutGrids', () => {
+test('applyGrids: principle 10 no-op — nothing assigned, nothing thrown, when the target lacks layoutGrids', () => {
   const node = {}
   expect(() =>
     applyGrids(node, [{ pattern: 'COLUMNS', count: 12 }]),
@@ -892,7 +892,7 @@ test('discardedPositionsWarning: B35 — the sweep repro is ONE warning naming b
   expect(warning).toContain('layoutPositioning:ABSOLUTE')
 })
 
-test('discardedPositionsWarning: T4 — fifty children cost one line and a count, not fifty lines', () => {
+test('discardedPositionsWarning: principle 7 — fifty children cost one line and a count, not fifty lines', () => {
   const children = Array.from({ length: 50 }, (_, i) => ({
     position: [100, 100] as unknown,
     node: { name: 'Row ' + String(i), x: 0, y: i * 20 },
@@ -1009,7 +1009,7 @@ test('applySizing: a spec that stated no sizing writes nothing', () => {
   expect(node.layoutSizingVertical).toBe('FIXED')
 })
 
-test('applySizing: T7 — a refused FILL degrades to a warning, naming the type', () => {
+test('applySizing: principle 10 — a refused FILL degrades to a warning, naming the type', () => {
   // Figma's own refusal, on a node that is not the child of an auto-layout
   // frame. The wording is the one the surface has always emitted.
   const node = {
@@ -1609,7 +1609,7 @@ test('applyMinMax: a NONE-layout frame under a NONE-layout parent is refused hon
   )
 })
 
-test('applyMinMax: T7 — a node type that carries no clamp warns and continues', () => {
+test('applyMinMax: principle 10 — a node type that carries no clamp warns and continues', () => {
   const node = { type: 'SLICE', name: 'Cut' }
   const warnings: string[] = []
   expect(() =>

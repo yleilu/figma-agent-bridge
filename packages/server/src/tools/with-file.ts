@@ -1,4 +1,4 @@
-// tools/with-file.ts — the file-addressing registration path (B3).
+// tools/with-file.ts — the file-addressing registration path (principle 3).
 //
 // registerFileTool is the ONE way a file-addressed tool reaches server.tool. A
 // scoped-client handler `(params, scoped: ScopedFigmaClient)` is structurally
@@ -45,7 +45,7 @@ export type FileHandlerParams<S extends ZodRawShape> = Omit<
 >
 
 /**
- * Registration wrapper for every FILE-ADDRESSED tool (B3). Remembers the
+ * Registration wrapper for every FILE-ADDRESSED tool (principle 3). Remembers the
  * injected `sessionId` (change-feed.md, count mirror), reads `fileKey` from
  * the validated params, gates via requireFile (ASK/error/INCOMPATIBLE on miss),
  * MOVES the identity fields (`fileKey`, `sessionId`) out of the forwarded params

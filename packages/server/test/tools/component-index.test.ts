@@ -278,7 +278,7 @@ describe('component-index per-fileKey routing (real client)', () => {
   it('ASKS (WRONG_FILE) via the wrapper for an un-joined fileKey', async () => {
     // A plugin IS available (fk-real) but the caller addresses fk-nope: a
     // non-empty registry without the requested key → WRONG_FILE (ASK), not
-    // DISCONNECTED. requireFile never guesses (B3).
+    // DISCONNECTED. requireFile never guesses (principle 3).
     const plugin = createMockPlugin({
       relayUrl: RELAY_URL,
       channel: 'ci-real',

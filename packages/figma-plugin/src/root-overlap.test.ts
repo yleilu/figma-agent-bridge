@@ -204,7 +204,7 @@ describe('grownIntoNeighbourWarning — the live case', () => {
     ).toContain('"Right"')
   })
 
-  it('aggregates when several neighbours are hit (T4)', () => {
+  it('aggregates when several neighbours are hit (principle 7)', () => {
     const grower = frame('Grower', 0, 0, 10, 10)
     const others = [1, 2, 3, 4].map(i =>
       frame('N' + i, i * 100, 0, 50, 50),

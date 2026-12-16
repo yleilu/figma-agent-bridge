@@ -122,10 +122,10 @@ describe('nodeSpecSchema', () => {
     expect(r.success).toBe(true)
   })
 
-  it('round-trips deep-equal (no field dropped, no default injected) — T2', () => {
+  it('round-trips deep-equal (no field dropped, no default injected) — principle 5', () => {
     // DoD §1.6 / plan §1.5: parse must not strip a field or inject a
     // default — a future .default()/.transform()/.strip() on any field
-    // would break the round-trip law (T2) while every safeParse test
+    // would break the round-trip law (principle 5) while every safeParse test
     // above stayed green.
     expect(nodeSpecSchema.parse(card)).toStrictEqual(card)
   })
@@ -427,7 +427,7 @@ describe('nodeSpecSchema — vectorPaths field', () => {
     expect(r.success).toBe(true)
   })
 
-  it('the vectorPaths field survives schema parse unchanged (T2)', () => {
+  it('the vectorPaths field survives schema parse unchanged (principle 5)', () => {
     const spec = {
       type: 'VECTOR',
       vectorPaths: ['path(NONZERO,"M0 0 L10 0 Z")'],

@@ -914,12 +914,12 @@ describe('atomToStroke — a non-numeric weight is rejected', () => {
   })
 })
 
-// --- lossy-view defaults are dropped on render (T4) ---
+// --- lossy-view defaults are dropped on render (principle 7) ---
 // The string round-trip law holds because a default is dropped on BOTH
 // faces; these lock the drop *direction* so a future change that starts
 // emitting a default value is caught (the round-trip tests above would
 // still pass since they never carry the default).
-describe('lossy defaults are omitted on render (T4)', () => {
+describe('lossy defaults are omitted on render (principle 7)', () => {
   it('drops spread=0 from a shadow', () => {
     expect(
       effectToAtom({

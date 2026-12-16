@@ -1,5 +1,5 @@
 // Deterministic per-file channel binding + the plugin-side identity
-// guard (principle B3: every command is addressed to exactly one file).
+// guard (principle 3: every command is addressed to exactly one file).
 
 // A saved file has a stable, unique figma.fileKey, so we bind its
 // channel DIRECTLY to that key (with a 'file-' prefix that also marks

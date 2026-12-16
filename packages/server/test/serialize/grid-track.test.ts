@@ -5,7 +5,7 @@
 // the vocabulary the concept already has: `1fr`, `240px`, `hug`.
 //
 // PARSE and RENDER live in one module so the two cannot drift: whatever a read
-// renders must parse back to the same track (T2), and that is asserted here as
+// renders must parse back to the same track (principle 5), and that is asserted here as
 // a round trip rather than as two lists someone has to keep aligned by hand.
 
 import { describe, expect, it } from 'bun:test'
@@ -73,7 +73,7 @@ describe('parseTrack', () => {
   })
 })
 
-describe('renderTrack — and the round trip a read owes a write (T2)', () => {
+describe('renderTrack — and the round trip a read owes a write (principle 5)', () => {
   it('renders each type in the spelling parseTrack takes back', () => {
     expect(renderTrack({ type: 'FLEX', value: 1 })).toBe(
       '1fr',

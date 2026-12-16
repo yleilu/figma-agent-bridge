@@ -4,7 +4,7 @@ import {
   targetGuardError,
 } from '../src/identity-guard'
 
-describe('isTargetMismatch (B3)', () => {
+describe('isTargetMismatch (principle 3)', () => {
   it('refuses only when both keys are known and differ', () => {
     expect(isTargetMismatch('a', 'b')).toBe(true)
     expect(isTargetMismatch('a', 'a')).toBe(false)

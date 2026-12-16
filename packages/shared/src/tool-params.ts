@@ -4,7 +4,7 @@
 // `treeReadParamsSchema.shape` (depth/budget/fields/profile/match); the
 // fidelity-first readers (`get_node`/`get_nodes`) spread the REDUCED
 // `fidelityReadParamsSchema.shape` (depth/fields/profile — no budget, no
-// match, per D1/T2); and list-read tools spread `listReadParamsSchema.shape`
+// match, per D1/principle 5); and list-read tools spread `listReadParamsSchema.shape`
 // (cursor/limit/fields/match). This ensures that schema changes to a mixin
 // propagate automatically.
 //
@@ -45,7 +45,7 @@ import {
 } from './read-model'
 
 // ---------------------------------------------------------------------------
-// Pagination mixin — the limit+cursor pair (T10)
+// Pagination mixin — the limit+cursor pair (principle 13)
 //
 // The cheap doc-bounded list reads (get_styles / get_variables / list_fonts /
 // get_reactions / get_annotations / list_pages) keep their OWN params but share
@@ -56,7 +56,7 @@ import {
 // reads do not project or run the matcher; `search` keeps that fuller mixin.
 // ---------------------------------------------------------------------------
 
-/** The limit+cursor pagination pair shared by every bounded list read (T10). */
+/** The limit+cursor pagination pair shared by every bounded list read (principle 13). */
 export const listPaginationParamsSchema = z.object({
   cursor: cursorSchema
     .optional()
@@ -74,7 +74,7 @@ export const listPaginationParamsSchema = z.object({
 })
 
 // ---------------------------------------------------------------------------
-// File-target mixin — the per-call `fileKey` every tool takes (B3), plus the
+// File-target mixin — the per-call `fileKey` every tool takes (principle 3), plus the
 // reserved, server-managed `sessionId` header (request-envelope.md).
 //
 // Addressing is per-call, not server-stamped from the connection. The non-file
@@ -90,7 +90,7 @@ export const fileTargetParamsSchema = z.object({
     .string()
     .min(1)
     .describe(
-      'Stable Figma fileKey of the file this call operates on (from status/connect available[]). Required — the server never guesses which file (B3).',
+      'Stable Figma fileKey of the file this call operates on (from status/connect available[]). Required — the server never guesses which file (principle 3).',
     ),
   ...identityHeadersSchema.shape,
 })
@@ -98,7 +98,7 @@ export const fileTargetParamsSchema = z.object({
 // ---------------------------------------------------------------------------
 // Read tools — fidelity-first tree readers (depth / fields / profile ONLY)
 //
-// `get_node` / `get_nodes` are the D1/T2 fidelity exception: they spread the
+// `get_node` / `get_nodes` are the D1/principle 5 fidelity exception: they spread the
 // REDUCED `fidelityReadParamsSchema` (depth + projection), NOT the full
 // `treeReadParamsSchema`. They are NEVER budget-truncated (a budget-capped edit
 // read would break the round-trip) and carry NO `match` filter (the edit reader
@@ -172,7 +172,7 @@ export const searchScopeSchema = z.enum([
  * reply: the filter the caller stated disappears and the call becomes a
  * match-all, which is itself a valid search — so nothing downstream can notice.
  * `search({scope:'node', nodeId, name:'Label'})` returned the whole scope, 17
- * rows, zero warnings. The key is therefore REJECTED, not dropped (T7).
+ * rows, zero warnings. The key is therefore REJECTED, not dropped (principle 10).
  *
  * The message points at `match`, because mis-nesting a filter is what produces
  * the unknown key. It does not name the key itself: zod's `unrecognized_keys`
@@ -341,7 +341,7 @@ export const getSelectionParamsSchema = strictParams({
 })
 
 /**
- * Params for `list_pages`: document + page enumeration (Rule A; bounded by T10).
+ * Params for `list_pages`: document + page enumeration (Rule A; bounded by principle 13).
  * The page set is server-side paginated through the shared limit+cursor contract
  * (`limit` defaults to 100, `cursor` continues when `truncated`) — `docName`
  * stays on the envelope alongside the bounded page.
@@ -455,7 +455,7 @@ export const reparentNodeParamsSchema = strictParams({
 /**
  * Params for `reorder_children`: set the child order of a parent. `nodeIds` is
  * the desired full order; the plugin set-equality validates it against the
- * parent's actual children (warns on mismatch, never throws — T7).
+ * parent's actual children (warns on mismatch, never throws — principle 10).
  */
 export const reorderChildrenParamsSchema = strictParams({
   ...fileTargetParamsSchema.shape,
@@ -527,7 +527,7 @@ export const groupNodesParamsSchema = strictParams({
 //
 // figma.transformGroup() is typed in @figma/plugin-typings 1.130.0 (repo pins
 // 1.123.0 — types not present). Modifier shapes confirmed via live probe
-// against real Figma. T8: discriminator + structural fields are plain
+// against real Figma. Principle 11: discriminator + structural fields are plain
 // enum/struct (not grammar-routed); numeric scalars are plain z.number()
 // (structural op, not an appearance atom).
 //
@@ -605,7 +605,7 @@ export const transformModifierSchema = z.discriminatedUnion(
  *
  * Ship-gated: the controller must live-verify that `figma.transformGroup` exists
  * in the runtime before shipping this tool. If absent, the tool row is reverted
- * and the count returns to 50. The plugin handler feature-detects (T7) and
+ * and the count returns to 50. The plugin handler feature-detects (principle 10) and
  * returns a clear error if the function is unavailable.
  *
  * Batch op-set member — same operation-over-existing-ids shape as
@@ -804,7 +804,7 @@ export const bindVariableParamsSchema = strictParams({
 
 /**
  * Params for `get_variables`: list variables, optionally filtered by
- * collection. Bounded by T10 — server-side paginated over the collections list
+ * collection. Bounded by principle 13 — server-side paginated over the collections list
  * via the shared limit+cursor contract (`limit` defaults to 100, `cursor`
  * continues when `truncated`).
  */
@@ -833,7 +833,7 @@ export const variableTypeSchema = z.enum([
  * atoms (parsed via the grammar paint face); FLOAT/STRING/BOOLEAN are literals.
  * `aliases` / `scopes` / `codeSyntax` / `hiddenFromPublishing` may also be set on
  * create (parity with update_variables — applied through the same per-variable
- * path, each feature-detected + T7-degraded).
+ * path, each feature-detected + degraded, principle 10).
  */
 export const createVariableSpecSchema = z.object({
   name: z
@@ -851,7 +851,7 @@ export const createVariableSpecSchema = z.object({
     .record(z.string())
     .optional()
     .describe(
-      'Map of mode NAME → target variable ID — sets that mode to a VARIABLE_ALIAS of the target (feature-detected + T7-degraded).',
+      'Map of mode NAME → target variable ID — sets that mode to a VARIABLE_ALIAS of the target (feature-detected, degrades per principle 10).',
     ),
   scopes: z
     .array(z.string())
@@ -921,7 +921,7 @@ export const updateVariableSpecSchema = z.object({
     .record(z.string())
     .optional()
     .describe(
-      'Map of mode NAME → target variable ID — sets that mode to a VARIABLE_ALIAS of the target (feature-detected + T7-degraded). Mirrors createVariableSpecSchema for round-trip parity (T2).',
+      'Map of mode NAME → target variable ID — sets that mode to a VARIABLE_ALIAS of the target (feature-detected, degrades per principle 10). Mirrors createVariableSpecSchema for round-trip parity (principle 5).',
     ),
   scopes: z
     .array(z.string())
@@ -945,7 +945,7 @@ export const updateVariableSpecSchema = z.object({
  * Params for `update_variables`: mode lifecycle on an existing collection
  * (addModes / removeModes / renameModes) plus per-variable edits (values,
  * scopes, codeSyntax, hiddenFromPublishing). Each gated member degrades with a
- * warning (T7). Returns { collectionId, modes, warnings[] }.
+ * warning (principle 10). Returns { collectionId, modes, warnings[] }.
  */
 export const updateVariablesParamsSchema = strictParams({
   ...fileTargetParamsSchema.shape,
@@ -984,7 +984,7 @@ export const updateVariablesParamsSchema = strictParams({
 /**
  * Params for `delete_variables`: remove variables AND/OR collections by id.
  * Collections are processed first (removing a collection cascades its variables).
- * Partial success (T5): one bad id never sinks the rest. Returns
+ * Partial success (principle 8): one bad id never sinks the rest. Returns
  * { results:[{id, kind:'variable'|'collection'}], errors:[{id, error}] }.
  *
  * Note: the "at least one of variables/collections must be non-empty" constraint
@@ -1126,8 +1126,8 @@ export const deleteStyleSpecSchema = z.object({
 
 /**
  * Params for `delete_styles`: BATCH-delete paint/text/effect/grid styles by id
- * OR by name+type (same addressing as update_styles). Partial success (T5): one
- * entry's failure does not abort the rest. No value-convert (T8 — deletes carry
+ * OR by name+type (same addressing as update_styles). Partial success (principle 8): one
+ * entry's failure does not abort the rest. No value-convert (principle 11 — deletes carry
  * no grammar). Returns { results:[{id,index}], errors:[{index,error}] }.
  *
  * Per-entry validation (id OR name+type) is enforced in the handler so the schema
@@ -1165,7 +1165,7 @@ export const applyStyleParamsSchema = strictParams({
 
 /**
  * Params for `get_styles`: list local styles, optionally narrowed to one
- * category or a single style ID. Bounded by T10 — server-side paginated via the
+ * category or a single style ID. Bounded by principle 13 — server-side paginated via the
  * shared limit+cursor contract (`limit` defaults to 100, `cursor` continues when
  * `truncated`).
  */
@@ -1186,7 +1186,7 @@ export const getStylesParamsSchema = strictParams({
 
 /**
  * Params for `get_components`: list local + remote components, optionally
- * filtered by a name substring. Bounded by T10 — the flattened list is paged
+ * filtered by a name substring. Bounded by principle 13 — the flattened list is paged
  * server-side via the shared limit+cursor mixin. `includeRemote` (default
  * **false**) gates the O(document) all-instances remote-discovery scan that
  * timed out live on a real UI-kit document; default false returns only the
@@ -1211,7 +1211,7 @@ export const getComponentsParamsSchema = strictParams({
 
 /**
  * Params for `list_fonts`: enumerate available fonts grouped by family,
- * optionally filtered by a family-name substring. Bounded by T10 — the host
+ * optionally filtered by a family-name substring. Bounded by principle 13 — the host
  * font list is large, so this read is server-side paginated (over the
  * post-`query` list) via the shared limit+cursor contract (`limit` defaults to
  * 100, `cursor` continues when `truncated`).
@@ -1233,8 +1233,8 @@ export const listFontsParamsSchema = strictParams({
 
 /**
  * Params for `get_reactions`: read a node's prototype reactions. Bounded by
- * T10 — server-side paginated via the shared limit+cursor contract (`limit`
- * defaults to 100, `cursor` continues when `truncated`); the T7 degrade
+ * principle 13 — server-side paginated via the shared limit+cursor contract (`limit`
+ * defaults to 100, `cursor` continues when `truncated`); the principle 10 degrade
  * `warnings` still ride on the success envelope.
  */
 export const getReactionsParamsSchema = strictParams({
@@ -1300,9 +1300,9 @@ export const setReactionsParamsSchema = strictParams({
 
 /**
  * Params for `get_annotations`: read a node's (or the selection's) annotations.
- * Bounded by T10 — server-side paginated via the shared limit+cursor contract
+ * Bounded by principle 13 — server-side paginated via the shared limit+cursor contract
  * (`limit` defaults to 100, `cursor` continues when `truncated`); the
- * editorType-gated T7 degrade `warnings` still ride on the success envelope.
+ * editorType-gated principle 10 degrade `warnings` still ride on the success envelope.
  */
 export const getAnnotationsParamsSchema = strictParams({
   ...fileTargetParamsSchema.shape,
@@ -1431,7 +1431,7 @@ export const componentPropertyEditSchema = z.object({
 
 /**
  * Params for `update_component`: add/edit/delete componentPropertyDefinitions,
- * set the description, and (T7-gated) expose nested instances.
+ * set the description, and (gated, principle 10) expose nested instances.
  */
 export const updateComponentParamsSchema = strictParams({
   ...fileTargetParamsSchema.shape,
@@ -1464,13 +1464,13 @@ export const updateComponentParamsSchema = strictParams({
     .array(z.string())
     .optional()
     .describe(
-      'Nested instance node IDs to expose (T7-gated: degrades with a warning if unsupported).',
+      'Nested instance node IDs to expose (principle 10: degrades with a warning if unsupported).',
     ),
   slots: z
     .array(slotEntrySchema)
     .optional()
     .describe(
-      "Slots to CREATE inside this component. Each entry becomes a new empty SLOT node (named accordingly) that instances fill per-screen. An entry is either a bare NAME, or `{name, ...spec}` where the spec is update_node's own patch with `name` required — every field it accepts is accepted here, in the same atom grammar (inline var()/style() wrappers included), and applied to the fresh slot. `fills`, `sizing` and `size` are the ones that make a slot usable in one call, since a created slot is born 100×100 FIXED with an opaque #FFFFFF fill — but `radius`, `opacity`, `strokes`, `effects` and the rest land too. An entry that names no `layout` — a bare name included — is created as a vertical auto-layout stack, and a `size` it stated is pinned FIXED so the stack cannot hug it away; pass `layout:{mode:'NONE'}` (or any other layout) to choose otherwise. An entry may also carry `parentId` — a node INSIDE this same component that can have children — and the slot is moved there after it is created; a target that is missing, outside the component, or unable to hold children leaves the slot at the component root and warns saying which. T7-gated: degrades with a warning if createSlot is unavailable; a field the SLOT cannot take is named in warnings[] (attributed to the slot) while the slot is still created, named, and given its other fields.",
+      "Slots to CREATE inside this component. Each entry becomes a new empty SLOT node (named accordingly) that instances fill per-screen. An entry is either a bare NAME, or `{name, ...spec}` where the spec is update_node's own patch with `name` required — every field it accepts is accepted here, in the same atom grammar (inline var()/style() wrappers included), and applied to the fresh slot. `fills`, `sizing` and `size` are the ones that make a slot usable in one call, since a created slot is born 100×100 FIXED with an opaque #FFFFFF fill — but `radius`, `opacity`, `strokes`, `effects` and the rest land too. An entry that names no `layout` — a bare name included — is created as a vertical auto-layout stack, and a `size` it stated is pinned FIXED so the stack cannot hug it away; pass `layout:{mode:'NONE'}` (or any other layout) to choose otherwise. An entry may also carry `parentId` — a node INSIDE this same component that can have children — and the slot is moved there after it is created; a target that is missing, outside the component, or unable to hold children leaves the slot at the component root and warns saying which. Principle 10: degrades with a warning if createSlot is unavailable; a field the SLOT cannot take is named in warnings[] (attributed to the slot) while the slot is still created, named, and given its other fields.",
     ),
 })
 
@@ -1497,7 +1497,7 @@ export const combineVariantsParamsSchema = strictParams({
  * Params for `swap_component`: point an instance at a different main component.
  * Remote-capable: provide EITHER `mainComponentId` (a LOCAL component node id —
  * resolved directly) OR `key` (a component KEY — resolved via
- * importComponentByKeyAsync, T7-gated: if the import fails the swap degrades with
+ * importComponentByKeyAsync, gated (principle 10): if the import fails the swap degrades with
  * a warning). At least one is required. If BOTH are given the LOCAL
  * `mainComponentId` WINS (it needs no async import).
  */
@@ -1516,7 +1516,7 @@ export const swapComponentParamsSchema = strictParams({
     .string()
     .optional()
     .describe(
-      'Component KEY to swap to (remote/library) — resolved via importComponentByKeyAsync (T7-gated). Used when `mainComponentId` is absent.',
+      'Component KEY to swap to (remote/library) — resolved via importComponentByKeyAsync (principle 10). Used when `mainComponentId` is absent.',
     ),
 })
 

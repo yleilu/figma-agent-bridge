@@ -10,26 +10,28 @@ type: doc
 
 # @figma-agent-bridge/branding
 
-Single source of truth for the **Figma Agent Bridge** brand mark — a terracotta
-(`#D97757`) bridge. Source-only (no build); consumed as TypeScript.
+This package is the single source of truth for the brand mark of Figma Agent
+Bridge. The mark is a terracotta (`#D97757`) bridge. The package holds source
+only and has no build. It is consumed as TypeScript.
 
 ## Source of truth
 
-`assets/logo-on-white.svg` is the raw Figma export (bridge on white). Everything
-else is **generated** from it — never edit the generated files by hand.
+`assets/logo-on-white.svg` is the raw Figma export. It shows the bridge on
+white. Every other file is generated from it. Never edit a generated file by
+hand.
 
-Regenerate after changing the source:
+Regenerate after you change the source:
 
     bun run generate
 
-This writes the transparent default (`assets/logo.svg`), the PNG ladders, and
-`src/logo.generated.ts`.
+The command writes the transparent default (`assets/logo.svg`), the PNG ladders,
+and `src/logo.generated.ts`.
 
 ## Default is transparent
 
-- `LOGO_SVG`, `assets/logo.svg`, `assets/logo-*.png` — **transparent** (the default).
-- `LOGO_ON_WHITE_SVG`, `assets/icon-*.png` — white full-bleed tile, for placements
-  that need a solid background behind the bare symbol.
+- `LOGO_SVG`, `assets/logo.svg` and `assets/logo-*.png`: the transparent default.
+- `LOGO_ON_WHITE_SVG` and `assets/icon-*.png`: a white full-bleed tile for a
+  placement that needs a solid background behind the bare symbol.
 
 ## Exports
 
@@ -52,6 +54,7 @@ This writes the transparent default (`assets/logo.svg`), the PNG ladders, and
 
 ## Publishing the Figma plugin icon
 
-Figma's `manifest.json` has **no icon field**. Upload `assets/icon-128.png`
-(128×128, solid background per Figma's rounded-crop guidance) in the plugin
-**Publish** dialog. Optional cover: `assets/figma-cover-1920x1080.png` (16:9).
+Figma's `manifest.json` has no icon field. Upload `assets/icon-128.png` in the
+Figma plugin's **Publish** dialog. The image is 128×128 and has a solid
+background, per Figma's rounded-crop guidance. Optional cover:
+`assets/figma-cover-1920x1080.png` (16:9).

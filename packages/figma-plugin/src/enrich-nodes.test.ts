@@ -638,7 +638,7 @@ describe('collectPatches — the async halves, batched', () => {
     )
   })
 
-  it('omits a resolver entirely when the runtime lacks the API (T7)', async () => {
+  it('omits a resolver entirely when the runtime lacks the API (principle 10)', async () => {
     const patches = await collectPatches(
       node({
         id: 'root',

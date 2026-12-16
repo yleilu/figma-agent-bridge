@@ -212,7 +212,7 @@ const seedIdentity = (
 
 /** Masks are transport between the plugin and the buffer, spent at ingest:
  *  putting session ids in the agent's context would cost tokens for an
- *  identifier it has nothing to do with (T4). */
+ *  identifier it has nothing to do with (principle 7). */
 const toSlot = (rec: ChangeRecord): DrainedRecord => {
   const out: DrainedRecord = { op: rec.op }
   if (rec.id !== undefined) {
@@ -449,7 +449,7 @@ export class ChangeFeed {
     const self = this.writer()
 
     // The relay validates only `meta` and forwards `params` as a FREE record,
-    // and the push path is the one path with no version gate (B2 guards the
+    // and the push path is the one path with no version gate (principle 2 guards the
     // FILE gate, which pushes never traverse) — so a non-conforming or future
     // plugin build reaches this unvalidated. A synchronous throw here is not
     // contained: the socket dispatch evaluates the handler while building the

@@ -1,5 +1,5 @@
 // paginate.test.ts — paginateList: the one reusable limit+cursor helper that
-// bounds every list read (T10).
+// bounds every list read (principle 13).
 //
 // paginateList(items, { limit?, cursor? }) → { page, truncated, cursor? }
 //   • limit defaults to 100

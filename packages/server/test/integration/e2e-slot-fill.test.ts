@@ -1,13 +1,13 @@
 // e2e-slot-fill.test.ts — M2b: create_node / create_tree with parentId targeting
 // an instance's SLOT node must return a CLEAR STRUCTURED error when appendChild
-// is blocked by Figma's instance-lock (T7), instead of propagating a raw runtime
+// is blocked by Figma's instance-lock (principle 10), instead of propagating a raw runtime
 // exception. The mock cannot reproduce the real instance-lock, so this suite:
 //   1. Uses `badparent:` parentId prefix to model a parent whose appendChild
-//      throws (the mock mirrors the real plugin's T7 wrap contract).
+//      throws (the mock mirrors the real plugin's principle 10 wrap contract).
 //   2. Asserts the reply carries the CLEAR STRUCTURED error (not a throw).
 //   3. Asserts a normal parent still works (no regression).
 //   4. Asserts there is NO blanket instance-type rejection (a SLOT-descendant
-//      parentId NOT prefixed `badparent:` must succeed, confirming the T9
+//      parentId NOT prefixed `badparent:` must succeed, confirming the principle 12
 //      composition path stays open).
 
 import {
@@ -45,7 +45,7 @@ const RELAY_URL = `ws://localhost:${TEST_PORT}`
 const TEST_CHANNEL = 'e2e-slot-fill-test'
 const FK = 'fk-slot-fill'
 
-describe('M2b slot-fill e2e (T7 instance-lock wrap)', () => {
+describe('M2b slot-fill e2e (principle 10 instance-lock wrap)', () => {
   let server: Server<{ id: string }>
   let client: FigmaClient
   let scoped: ScopedFigmaClient
@@ -92,7 +92,7 @@ describe('M2b slot-fill e2e (T7 instance-lock wrap)', () => {
       error: string
       code: string
     }
-    // The error message must mention the slot / SLOT / parent type (T7 honesty)
+    // The error message must mention the slot / SLOT / parent type (principle 10 honesty)
     expect(data.error).toMatch(
       /only a component SLOT|per-instance write ceiling/,
     )
@@ -193,7 +193,7 @@ describe('M2b slot-fill e2e (T7 instance-lock wrap)', () => {
     expect(data.name).toBe('Card')
   })
 
-  it('create_node: instance-parent WITHOUT badparent prefix is NOT blanket-rejected (T9 slot path stays open)', async () => {
+  it('create_node: instance-parent WITHOUT badparent prefix is NOT blanket-rejected (principle 12 slot path stays open)', async () => {
     // A parentId that looks like an instance compound id but is NOT prefixed
     // `badparent:` must succeed — the guard is append-time only, not type-based.
     // This models the real SLOT child of an instance (the sanctioned path).
@@ -258,7 +258,7 @@ describe('M2b slot-fill e2e (T7 instance-lock wrap)', () => {
     expect(data.ids).toHaveLength(2)
   })
 
-  it('create_tree: instance-parent WITHOUT badparent prefix is NOT blanket-rejected (T9 slot path stays open)', async () => {
+  it('create_tree: instance-parent WITHOUT badparent prefix is NOT blanket-rejected (principle 12 slot path stays open)', async () => {
     const result = await handleCreateTree(
       {
         tree: { type: 'FRAME', name: 'Slot Content' },

@@ -189,7 +189,7 @@ describe('B92 — the plan against Figma’s own placeholder', () => {
 })
 
 describe('B92 — what the reply says', () => {
-  it('says what was DONE, once, naming every slot (T4)', () => {
+  it('says what was DONE, once, naming every slot (principle 7)', () => {
     const message = placeholderHugMessage([
       'Trailing',
       'Menu',

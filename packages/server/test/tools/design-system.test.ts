@@ -119,7 +119,7 @@ describe('handleGetStyles', () => {
     )
   })
 
-  it('round-trips letterSpacing PERCENT for a text style (T1/T2)', async () => {
+  it('round-trips letterSpacing PERCENT for a text style (principles 4 and 5)', async () => {
     const result = await handleGetStyles(
       { type: 'text' },
       stubClient({
@@ -221,7 +221,7 @@ describe('handleGetStyles', () => {
     expect(out.results[0].id).toBe('S:1')
   })
 
-  // T10 — server-side pagination (limit + cursor + truncated). The plugin
+  // Principle 13 — server-side pagination (limit + cursor + truncated). The plugin
   // returns the full doc-bounded list; the SERVER bounds the AGENT-CONTEXT by
   // slicing through paginateList. A paint list of >limit entries pages.
   const manyPaintStyles = (n: number) => ({
@@ -349,7 +349,7 @@ describe('handleGetComponents', () => {
         type: 'COMPONENT_SET',
         page: 'Main',
         // `properties` is the SAME {id,name,type,defaultValue,variantOptions?}
-        // array shape + key update_component emits (read == write, T2).
+        // array shape + key update_component emits (read == write, principle 5).
         properties: [
           {
             id: 'Variant',
@@ -383,7 +383,7 @@ describe('handleGetComponents', () => {
     expect(sent[0].command).toBe(COMMANDS.GET_COMPONENTS)
   })
 
-  // T10 — includeRemote is the timeout fix. The O(document) all-instances
+  // Principle 13 — includeRemote is the timeout fix. The O(document) all-instances
   // remote-discovery scan must be OFF by default: the server threads
   // includeRemote:false to the plugin so the plugin skips the expensive scan
   // and returns only LOCAL components.
@@ -405,7 +405,7 @@ describe('handleGetComponents', () => {
     expect(sent[0].params?.includeRemote).toBe(true)
   })
 
-  // T10 — server-side pagination (limit + cursor + truncated), mirroring the
+  // Principle 13 — server-side pagination (limit + cursor + truncated), mirroring the
   // other bounded list reads: the plugin returns its (local-only by default)
   // list; the SERVER bounds the AGENT-CONTEXT by slicing through paginateList.
   const manyComponents = (n: number) => ({
@@ -503,9 +503,9 @@ describe('handleGetComponents', () => {
     expect(button.properties).toHaveLength(1)
   })
 
-  // T2 read == write: get_components' `properties` projection is the SAME shape
+  // Principle 5 read == write: get_components' `properties` projection is the SAME shape
   // + key update_component emits — {id,name,type,defaultValue,variantOptions?}.
-  it('projects `properties` in the update_component shape (read == write, T2)', async () => {
+  it('projects `properties` in the update_component shape (read == write, principle 5)', async () => {
     const result = await handleGetComponents(
       {},
       stubClient({ reply: componentsReply }),
@@ -602,7 +602,7 @@ describe('handleGetComponents', () => {
   // Bug B: a genuine plugin-side {error} (e.g. a ComponentSet with conflicting
   // variants throwing "Component set for node has existing errors") must be
   // surfaced honestly — NOT masked behind the generic "Unexpected response from
-  // plugin" (the sibling reads get_styles/list_fonts already do this; T7).
+  // plugin" (the sibling reads get_styles/list_fonts already do this; principle 10).
   it('surfaces a plugin-side {error} instead of masking it as "Unexpected response"', async () => {
     const result = await handleGetComponents(
       {},
@@ -624,7 +624,7 @@ describe('handleGetComponents', () => {
 
   // Bug A degrade (server side): a resilient plugin reply carries the good
   // components AND a warnings[] naming the malformed set. The handler surfaces
-  // the warnings on the SUCCESS path (T7 — warnings ride on success, never
+  // the warnings on the SUCCESS path (principle 10 — warnings ride on success, never
   // thrown), good components still returned, NOT an {error}, NOT a crash.
   it('surfaces warnings[] on the success path when a set degraded', async () => {
     const result = await handleGetComponents(
@@ -914,7 +914,7 @@ describe('handleListFonts', () => {
     })
   })
 
-  it('surfaces a plugin-throw {error} reply instead of an empty success (T7)', async () => {
+  it('surfaces a plugin-throw {error} reply instead of an empty success (principle 10)', async () => {
     const result = await handleListFonts(
       {},
       stubClient({
@@ -944,7 +944,7 @@ describe('handleListFonts', () => {
     })
   })
 
-  // T10 — server-side pagination. The host font list is large, so list_fonts is
+  // Principle 13 — server-side pagination. The host font list is large, so list_fonts is
   // genuinely paged. Pagination runs AFTER the `query` filter.
   const manyFonts = (n: number) => ({
     results: Array.from({ length: n }, (_, i) => ({

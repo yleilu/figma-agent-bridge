@@ -156,7 +156,7 @@ describe('write-face wrapper bindings — var()', () => {
   // binding it sets all four corners (it reads back as rectangleCornerRadii ×4
   // — node-spec-reader's live-verified note), which would square the corners
   // the tuple says are different. The read already collapsed WHICH corner was
-  // bound, so nothing faithful can be restored: geometry wins, loudly (T7).
+  // bound, so nothing faithful can be restored: geometry wins, loudly (principle 10).
   it('a var() per-corner radius keeps the four corners and drops the binding, with a warning', () => {
     const warnings: string[] = []
     const out = specToFigma(
@@ -431,7 +431,7 @@ describe('write-face wrapper bindings — style()', () => {
   })
 })
 
-describe('write-face wrapper bindings — degrades (T7)', () => {
+describe('write-face wrapper bindings — degrades (principle 10)', () => {
   it('a wrapper on a field with no binding route warns and still writes the literal', () => {
     const warnings: string[] = []
     const out = specToFigma(

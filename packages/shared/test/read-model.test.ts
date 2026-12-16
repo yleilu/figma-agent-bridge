@@ -239,7 +239,7 @@ describe('treeReadParamsSchema', () => {
   })
 })
 
-describe('fidelityReadParamsSchema (get_node/get_nodes — D1/T2 exception)', () => {
+describe('fidelityReadParamsSchema (get_node/get_nodes — D1/principle 5 exception)', () => {
   it('accepts an empty object (server defaults)', () => {
     expect(
       fidelityReadParamsSchema.safeParse({}).success,

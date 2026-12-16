@@ -17,10 +17,10 @@ import {
   toolError,
 } from './shared'
 
-// --- target resolution (B3): match a connect request to exactly ONE file ---
+// --- target resolution (principle 3): match a connect request to exactly ONE file ---
 // fileKey is the stable identity and wins; fileName is the fallback; with
 // neither given we never guess — return `unspecified` so connect asks the
-// caller to name a file (B3). Anything other than a single match asks too.
+// caller to name a file (principle 3). Anything other than a single match asks too.
 export type TargetResolution =
   | { ok: true; info: ChannelInfo }
   | {
@@ -33,7 +33,7 @@ export const resolveTarget = (
   target: { fileKey?: string; fileName?: string },
 ): TargetResolution => {
   const { fileKey, fileName } = target
-  // No target named → never guess (B3), even for a single open file.
+  // No target named → never guess (principle 3), even for a single open file.
   if (fileKey === undefined && fileName === undefined) {
     return {
       ok: false,
@@ -169,7 +169,7 @@ export const handleConnect = async (
       available = await discoverChannels(relayHttpUrl)
       info = available.find(c => c.channel === channel)
       // Only version-check a channel the registry actually knows: a discovered
-      // channel gets the B2 gate, but a raw explicit channel absent from
+      // channel gets the principle 2 gate, but a raw explicit channel absent from
       // /channels is the deliberate escape hatch — join it, don't misreport it
       // as a '(none)' version skew (an unregistered channel ≠ a version mismatch).
       if (info !== undefined) {
@@ -276,7 +276,7 @@ const STATUS_LIVE_TIMEOUT_MS = 2500
  * { fileKey, fileName, channel, version, currentPage, selection[],
  *   viewport }.
  *
- * Reports EVERY joined file (multi-file, B3) — not a single currentFileKey. The
+ * Reports EVERY joined file (multi-file, principle 3) — not a single currentFileKey. The
  * connection identity (fileKey/channel) is known SERVER-side; fileName +
  * version + available[] come from the relay registry (/channels); the
  * LIVE context (currentPage / selection / viewport) is read PER FILE from its

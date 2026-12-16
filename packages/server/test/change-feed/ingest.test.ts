@@ -203,7 +203,7 @@ describe('change-feed ingest over the relay', () => {
     expect(feed.drain('fk-d2', 100)?.state).toBe('gap')
   })
 
-  // The push path is the ONE path with no version gate (the B2 handshake
+  // The push path is the ONE path with no version gate (the principle 2 handshake
   // guards the file gate, which pushes never traverse), so a non-conforming or
   // future plugin build reaches ingest unvalidated. A synchronous throw inside
   // the handler escapes the socket message handler and kills the process.

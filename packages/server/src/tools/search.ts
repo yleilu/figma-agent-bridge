@@ -18,11 +18,11 @@
 // an optimisation, never a smaller vocabulary.
 //
 // limit+cursor are applied by the shared `paginateList` helper (read/paginate),
-// the one implementation behind every bounded list read (T10).
+// the one implementation behind every bounded list read (principle 13).
 //
 // Emits { results, truncated, cursor?, warnings? } as JSON. `cursor` is present
 // only when more results remain after this page; `warnings` only when the scan
-// had to skip a candidate it could not read (T7).
+// had to skip a candidate it could not read (principle 10).
 
 import { COMMANDS } from '@figma-agent-bridge/shared'
 import {
@@ -74,7 +74,7 @@ const DEFAULT_LIMIT = 50
  * The cap is on the HYDRATION, not on `search`: a projection the scan row
  * already answers (`id`/`name`/`type`/`size`/`characters`) pays nothing and
  * keeps the caller's `limit` untouched. This is the get_components shape —
- * gate the O(document) half, surface the truncation (T10) — applied to the
+ * gate the O(document) half, surface the truncation (principle 13) — applied to the
  * half that actually costs.
  */
 export const HYDRATION_CAP = 100
@@ -229,7 +229,7 @@ const needsNodeSpecs = (sel: {
  * the fidelity reader's own default — a search result is a row, not a tree, so
  * its children stay id-stubs.
  *
- * Degrades per id (T7): an id the plugin can no longer resolve answers
+ * Degrades per id (principle 10): an id the plugin can no longer resolve answers
  * `{id, error}`, which leaves that row as the candidate the scan built and puts
  * the reason in `warnings` — a thin row has to SAY it is thin.
  */
@@ -334,7 +334,7 @@ export const handleSearch = async (
       )
     }
     // An unresolvable node/page scope qualifier resolves as {error} (not a WS
-    // reject); surface it (T7) so a typo'd id is distinguishable from no-match.
+    // reject); surface it (principle 10) so a typo'd id is distinguishable from no-match.
     if (raw.error !== undefined) {
       return pluginError(raw.error)
     }
@@ -359,7 +359,7 @@ export const handleSearch = async (
     ) as { id?: string }[]
 
     // 2/3 — cursor + limit: bound the matched list to one page via the shared
-    // paginateList helper (the one implementation behind every list read, T10).
+    // paginateList helper (the one implementation behind every list read, principle 13).
     // It version-stamps the matched id-set and rejects a STALE/MALFORMED cursor
     // with a typed CursorError, which we surface (search keeps its own default
     // limit of 50; paginateList defaults to 100 for other list reads).
@@ -516,7 +516,7 @@ export const handleSearch = async (
       out.degraded = raw.degraded
     }
     // A candidate the plugin could not read is skipped THERE and named here
-    // (T7) — a scan that crossed an unreachable node returns the rest of the
+    // (principle 10) — a scan that crossed an unreachable node returns the rest of the
     // document rather than an error, and the shortfall is stated instead of
     // being read as "no such node". Carried on the SUCCESS envelope, omitted
     // when the scan was clean, so its presence is the signal. A row whose

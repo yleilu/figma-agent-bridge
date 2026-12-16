@@ -89,7 +89,7 @@ describe('UPDATE_COMPONENT slot-spec wiring', () => {
       'applyCommonProperties(',
       'applyPostAppendProperties(',
       'applyWrapperBindings(',
-      // T7: and names what the slot could not carry, as update_node does.
+      // Principle 10: and names what the slot could not carry, as update_node does.
       'capabilityWarnings(',
     ]) {
       expect(slotLoop).toContain(applier)

@@ -271,7 +271,7 @@ describe('handleBatch', () => {
     expect(spec.fills[0].color.r).toBeCloseTo(1, 5)
   })
 
-  // D3/T7: a batched update_node emits the SAME server-side writer warnings a
+  // D3/principle 10: a batched update_node emits the SAME server-side writer warnings a
   // direct update_node would (e.g. GRID-only layout keys on a non-GRID mode).
   // Each entry gains an optional warnings[] surfacing them.
   it('surfaces per-op server-side writer warnings on a batched update_node entry', async () => {

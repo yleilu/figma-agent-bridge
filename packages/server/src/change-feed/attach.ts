@@ -13,7 +13,7 @@ export const attachChangeFeed = (
 ): void => {
   // One frame, two consumers. The routability guard (a push whose meta.fileKey
   // is absent or empty is dropped silently — it cannot be routed to a buffer,
-  // and inventing a route would violate B3) and the index's staleness signal
+  // and inventing a route would violate principle 3) and the index's staleness signal
   // both stay owned by the component-index handler; this module composes it
   // rather than copying the rule, so the two can never disagree about which
   // pushes exist.

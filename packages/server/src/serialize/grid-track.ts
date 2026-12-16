@@ -11,7 +11,7 @@
 //   `hug`                     a track that sizes to its content
 //
 // PARSE and RENDER live together on purpose. A read renders what a write must
-// take back (T2), and that round trip is a property of ONE pair of functions —
+// take back (principle 5), and that round trip is a property of ONE pair of functions —
 // split across the reader and the writer it would be two lists someone has to
 // keep aligned by hand, which is how the read face and the write face drift.
 

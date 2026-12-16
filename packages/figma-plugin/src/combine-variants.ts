@@ -24,7 +24,7 @@ export type RejectedId = {
   type?: string
 }
 
-/** How many rejected ids the message names before it counts the rest (T4). */
+/** How many rejected ids the message names before it counts the rest (principle 7). */
 const NAMED_IN_REFUSAL = 8
 
 /** One rejected id, in the words the caller needs. */

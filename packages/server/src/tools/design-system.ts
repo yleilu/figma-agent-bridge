@@ -86,7 +86,7 @@ const asEntries = (raw: unknown): StyleEntry[] =>
  * and flattens into the Rule-A list shape. The `type` / `id` filters are applied
  * server-side. The plugin returns the full doc-bounded list cheaply; the SERVER
  * bounds the AGENT-CONTEXT by paginating the rendered list through paginateList
- * (T10) — `limit` defaults to 100, an opaque `cursor` continues when truncated.
+ * (principle 13) — `limit` defaults to 100, an opaque `cursor` continues when truncated.
  */
 export const handleGetStyles = async (
   {
@@ -118,7 +118,7 @@ export const handleGetStyles = async (
       )
     }
     // A style getter that throws plugin-side resolves as {error} (not a WS
-    // reject); surface it (T7) instead of swallowing it into an empty list.
+    // reject); surface it (principle 10) instead of swallowing it into an empty list.
     if (raw.error !== undefined) {
       return pluginError(raw.error)
     }
@@ -151,7 +151,7 @@ export const handleGetStyles = async (
       }
     }
 
-    // T10 — bound the AGENT-CONTEXT: slice the rendered list to one page.
+    // Principle 13 — bound the AGENT-CONTEXT: slice the rendered list to one page.
     let bounded
     try {
       bounded = paginateList(results, { limit, cursor })
@@ -189,7 +189,7 @@ type ComponentEntry = {
   page?: string | null
   description?: string
   // `properties`: the SAME {id,name,type,defaultValue,variantOptions?} array
-  // shape + key update_component emits (read == write, T2).
+  // shape + key update_component emits (read == write, principle 5).
   properties?: unknown[]
   variantAxes?: Record<string, string[]>
   defaults?: Record<string, unknown>
@@ -198,12 +198,12 @@ type ComponentEntry = {
 
 /**
  * List local + remote components. The plugin builds the rich per-entry shape
- * (key, type, page, `properties` [== update_component's property array, T2],
+ * (key, type, page, `properties` [== update_component's property array, principle 5],
  * variantAxes, defaults); the SERVER applies the case-insensitive substring
  * `query` filter (literal, not glob), flattens local ⧺ remote into the Rule-A
  * list shape, and emits JSON.
  *
- * T10 — two layers of bounding:
+ * Principle 13 — two layers of bounding:
  *  - `includeRemote` (default **false**) is threaded to the plugin and gates the
  *    O(document) all-instances remote-discovery scan (walk every INSTANCE's
  *    mainComponent to index library mains). That scan timed out live on a real
@@ -249,7 +249,7 @@ export const handleGetComponents = async (
     }
     // A getter that throws plugin-side (e.g. get_variantProperties on a
     // ComponentSet with conflicting variants → "Component set for node has
-    // existing errors") resolves as {error}, not a WS reject; surface it (T7)
+    // existing errors") resolves as {error}, not a WS reject; surface it (principle 10)
     // instead of masking it behind the generic "Unexpected response" — the
     // sibling reads get_styles/list_fonts already do this.
     if (raw.error !== undefined) {
@@ -294,7 +294,7 @@ export const handleGetComponents = async (
       return entry
     })
 
-    // T10 — bound the flattened list to one page server-side (same helper as the
+    // Principle 13 — bound the flattened list to one page server-side (same helper as the
     // other list reads). A STALE/MALFORMED cursor is surfaced cleanly, never
     // silently resumed.
     let bounded
@@ -307,7 +307,7 @@ export const handleGetComponents = async (
       throw err
     }
 
-    // Bug A degrade (T7): when one malformed set throws during the plugin's
+    // Bug A degrade (principle 10): when one malformed set throws during the plugin's
     // per-set variant projection, that set degrades to a warning and the rest
     // still return. The warnings[] rides on the SUCCESS envelope (never thrown);
     // a clean read carries no `warnings` key.
@@ -315,7 +315,7 @@ export const handleGetComponents = async (
       ? (raw.warnings as string[]).slice()
       : []
 
-    // B8 — remote scan budget (T10): when the plugin's instance-scan hit the
+    // B8 — remote scan budget (principle 13): when the plugin's instance-scan hit the
     // MAX_INSTANCES budget it sets scanTruncated:true on the reply. Surface a
     // WARNING so the agent knows the remote list is partial and can instruct the
     // user to narrow the query or raise maxInstances.
@@ -365,7 +365,7 @@ type FontFamily = {
  * The SERVER optionally applies the case-insensitive `query` substring filter
  * (double-filtering with the plugin is harmless) and emits the Rule-A shape. The
  * host font list is large, so the SERVER bounds the AGENT-CONTEXT by paginating
- * the POST-FILTER list through paginateList (T10) — `limit` defaults to 100, an
+ * the POST-FILTER list through paginateList (principle 13) — `limit` defaults to 100, an
  * opaque `cursor` continues when truncated.
  */
 export const handleListFonts = async (
@@ -389,7 +389,7 @@ export const handleListFonts = async (
       )
     }
     // A thrown listAvailableFontsAsync() resolves as {error} (not a WS reject);
-    // surface it (T7) rather than masking a hard failure as "no fonts".
+    // surface it (principle 10) rather than masking a hard failure as "no fonts".
     if (raw.error !== undefined) {
       return pluginError(raw.error)
     }
@@ -413,7 +413,7 @@ export const handleListFonts = async (
       )
     }
 
-    // T10 — bound the AGENT-CONTEXT: page the POST-FILTER list (the slice is
+    // Principle 13 — bound the AGENT-CONTEXT: page the POST-FILTER list (the slice is
     // over the filtered families, not the raw host list).
     let bounded
     try {
@@ -442,7 +442,7 @@ export const handleListFonts = async (
   }
 }
 
-// ─── bind_variable (M2 slice — design-system write, T7; M13 — mode param) ────
+// ─── bind_variable (M2 slice — design-system write, principle 10; M13 — mode param) ────
 
 /** Mode entry shape for the `mode` param. */
 type ModeEntry = {
@@ -460,7 +460,7 @@ type ModeEntry = {
  * would be mistaken for success unless we check result.error. A degrade reply
  * — {id, warnings:[...]} with NO error (e.g. setBoundVariable unavailable, or a
  * non-bindable field) — is reported as success-with-warning, never a throw and
- * never a silent no-op (T7 feature-detect/warn honesty contract).
+ * never a silent no-op (principle 10 feature-detect/warn honesty contract).
  *
  * Empty call guard: at least one of {field+variableId, mode} must be present.
  * Enforced here (not in schema .refine()) because .refine() returns ZodEffects
@@ -497,7 +497,7 @@ export const handleBindVariable = async (
     )
   }
   // `clear` is the INVERSE of a binding, so naming a variable alongside it says
-  // two opposite things about the same field. Refuse rather than guess (T7).
+  // two opposite things about the same field. Refuse rather than guess (principle 10).
   if (clear === true && variableId !== undefined) {
     return errorEnvelope(
       'INVALID_PARAM',
@@ -566,7 +566,7 @@ type VariableCollection = {
 /**
  * Translate a plugin-side mode-keyed alias map {modeId: targetId} to the
  * agent-facing shape {modeName: targetId} — the SAME shape create/update_variables
- * consume — using the collection's modes array (T2 read-shape == write-shape).
+ * consume — using the collection's modes array (principle 5 read-shape == write-shape).
  * An empty or missing map returns undefined (omitted from output).
  */
 const translateAliases = (
@@ -617,7 +617,7 @@ const isRgbaColor = (
  * mode IDs to mode NAMES — the vocabulary `create_variables` and
  * `update_variables` take — so a read feeds a write with no hand-built
  * modeId→name join against the sibling `modes` array. `aliases` was fixed for
- * exactly this in B2 and the same T2 gap was left open one field over.
+ * exactly this in B2 and the same principle 5 gap was left open one field over.
  *
  * Lossless where the join fails. A value under a mode the collection does not
  * name keeps its raw id key, and so does the SECOND of two modes sharing a
@@ -656,7 +656,7 @@ const renderVariableValues = (
  * list envelope — the SAME shape as the shipped sibling reads (get_styles /
  * get_components / list_fonts). The plugin returns the full collection list
  * cheaply; the SERVER bounds the AGENT-CONTEXT by paginating the top-level
- * COLLECTIONS list through paginateList (T10) — `limit` defaults to 100, an
+ * COLLECTIONS list through paginateList (principle 13) — `limit` defaults to 100, an
  * opaque `cursor` continues when truncated.
  */
 export const handleGetVariables = async (
@@ -718,7 +718,7 @@ export const handleGetVariables = async (
       }
     })
 
-    // T10 — bound the AGENT-CONTEXT: page the top-level collections list.
+    // Principle 13 — bound the AGENT-CONTEXT: page the top-level collections list.
     let bounded
     try {
       bounded = paginateList(results, { limit, cursor })

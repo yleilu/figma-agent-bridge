@@ -1,7 +1,7 @@
 // node-spec.ts — the one canonical node shape.
 //
 // `get_node` RETURNS a NodeSpec; `create_node` / `update_node` /
-// `create_tree` CONSUME it (the round-trip anchor, principle T2). It
+// `create_tree` CONSUME it (the round-trip anchor, principle 5). It
 // replaces the old split (`ParsedNode` for reads, `CreateNodeSpec` for
 // writes), which had drifted.
 //
@@ -47,7 +47,7 @@ export type NumberAtom = number | Atom
  *
  * GRID mode uses the four independent grid keys (`rows`, `cols`, `rowGap`,
  * `colGap`). The scalar `gap` key is H/V-only and stays unused for GRID.
- * T8: grid keys ride the existing layout struct — no separate grammar.
+ * Principle 11: grid keys ride the existing layout struct — no separate grammar.
  *
  * The spacing scalars are `NumberAtom`s: Figma binds `itemSpacing`, the two
  * grid gaps and each padding side independently, so each carries its own
@@ -92,7 +92,7 @@ export type LayoutSpec = {
  * Where a node sits in its parent's GRID, and how far it reaches.
  *
  * Only meaningful on a DIRECT CHILD of a `layout:{mode:'GRID'}` frame; the
- * plugin says so and ignores it anywhere else (T7). It is the child half of the
+ * plugin says so and ignores it anywhere else (principle 10). It is the child half of the
  * grid grammar — the parent declares the tracks, the child takes cells:
  *
  *   `{row: 0, col: 0, colSpan: 3}`   a header across every column
@@ -271,7 +271,7 @@ export type NodeSpec = {
    * (imported via importComponentByKeyAsync) OR `{ id }` for a local
    * component node, plus optional `properties` (component-property values by
    * name). Read back from the instance so a locally-created instance
-   * round-trips through get_node → create_node (T2).
+   * round-trips through get_node → create_node (principle 5).
    */
   component?: {
     key?: string
@@ -297,7 +297,7 @@ export type NodeSpec = {
   /**
    * READ-ONLY honesty channel: what this node's export carried that the
    * read could not represent, one entry per loss, naming the field and
-   * the reason (T7 — the surface never hides what it could not do). A
+   * the reason (principle 10 — the surface never hides what it could not do). A
    * read that returns everything omits the key entirely. Ignored on
    * write, so echoing a read back is harmless.
    */
@@ -310,7 +310,7 @@ export type NodeSpec = {
    * REPRESENT, but a node the read could not REACH (a stale slot-child handle
    * throws on every property access). The read returns the node labelled
    * rather than failing, so a broken node costs one node and not the tree
-   * around it (T7). Omitted when the node read cleanly; ignored on write.
+   * around it (principle 10). Omitted when the node read cleanly; ignored on write.
    */
   readError?: string
 
@@ -321,7 +321,7 @@ export type NodeSpec = {
    * The two sides of a read key the same node by different ids when a handle
    * has gone stale, so a `readError` sometimes has no node to land on. It is
    * reported here on the ROOT of the returned tree instead of being dropped: a
-   * read that cannot say WHICH node broke must still say that one did (T7).
+   * read that cannot say WHICH node broke must still say that one did (principle 10).
    * Omitted when every failure found its node; ignored on write.
    */
   readErrors?: string[]
@@ -381,7 +381,7 @@ export type NodeSpecPatch = Omit<
  * usable slot instead of a create plus two `update_node` follow-ups.
  *
  * The index signature is the passthrough half of the schema: an unknown key
- * SURVIVES validation so the handler can report it (T7), and is never applied.
+ * SURVIVES validation so the handler can report it (principle 10), and is never applied.
  */
 export type SlotSpec = NodeSpecPatch & {
   name: string

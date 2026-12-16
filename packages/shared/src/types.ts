@@ -95,7 +95,7 @@ export type AgentStatusSyncBroadcast = {
 
 // server → relay: a plugin↔server major.minor skew for one channel
 // (version-handshake.md). Routed by `channel` to that channel's members — the
-// relay never computes the compare — the server (protocolMismatch) owns it (B1).
+// relay never computes the compare — the server (protocolMismatch) owns it (principle 1).
 export type VersionMismatchMessage = {
   type: 'version-mismatch'
   channel: string
@@ -157,7 +157,7 @@ export type CommandMessage = {
 export type ChannelInfo = {
   channel: string
   fileName: string | null
-  // Stable per-file identity carried into the availability registry (B3).
+  // Stable per-file identity carried into the availability registry (principle 3).
   // null when the registering plugin had no figma.fileKey.
   fileKey: string | null
   connectedAt: number

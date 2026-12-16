@@ -212,7 +212,7 @@ describe('handleUpdateNode', () => {
 // converter never sees it, and the reply says success with an empty
 // `warnings[]`. `update_node({patch:{x:10}})` therefore reports that it moved
 // a node it did not touch. tool-surface.md is silent on unknown keys but
-// explicit that update_node "warns on no-op" (T7 honesty) — so it warns.
+// explicit that update_node "warns on no-op" (principle 10 honesty) — so it warns.
 describe('handleUpdateNode — unknown patch keys are never silent', () => {
   it('warns, naming the key, and points at the field that DOES exist', async () => {
     const result = await handleUpdateNode(

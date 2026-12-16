@@ -46,7 +46,7 @@ describe('combineVariantsRefusal', () => {
     expect(message).toContain('b is a FRAME')
   })
 
-  it('counts the rest past the naming budget (T4)', () => {
+  it('counts the rest past the naming budget (principle 7)', () => {
     const many = Array.from({ length: 11 }, (_, i) => ({
       id: 'n' + i,
       type: 'FRAME',

@@ -14,7 +14,7 @@
 // the opaque runtime id (expression-formats.md "var() / style() rules").
 // There is no boundVariables field on NodeSpec — the binding rides on the
 // appearance atom, rendered through the ONE grammar renderer
-// (render-atom.ts's renderWrapper — T8, no hand-concatenation).
+// (render-atom.ts's renderWrapper — principle 11, no hand-concatenation).
 //
 // Both wrappers REACH DESCENDANTS: `bindingNames` is a field the plugin
 // populates on every node a read returns complete (expression-formats.md,
@@ -118,7 +118,7 @@ const styledField = (
     return atoms
   }
   // The list is rendered by the SAME function the write face's differ compares
-  // against (T8): two renderings that must agree byte for byte, or a verbatim
+  // against (principle 11): two renderings that must agree byte for byte, or a verbatim
   // write-back starts warning about a difference that is only in the spacing.
   return (
     renderWrapper({ kind: 'style', name: styleName }) +
@@ -263,7 +263,7 @@ const MIN_MAX_FIELDS = [
 // the Plugin API. The export is what a READ sees; the Plugin API is what a
 // WRITE must supply. So passing REST's spelling through hands the agent a value
 // its own next call rejects. expression-formats.md fixes ONE vocabulary — the
-// Plugin API's, because only that one writes (T2, T8).
+// Plugin API's, because only that one writes (principles 5 and 11).
 //
 // Every such field is a table below plus one `restVocab(...)` line; a fourth is
 // a table entry, not a fourth hand-rolled function.
@@ -335,7 +335,7 @@ const pluginStrokeCap = restVocab({
  * REST's spelling of an image's CROP scale mode → the Plugin API's.
  *
  * `ImagePaint.scaleMode` is FILL/FIT/CROP/TILE in the Plugin API
- * (expression-formats.md:116); a JSON_REST_V1 export spells CROP as `STRETCH`,
+ * (expression-formats.md, *Paints*); a JSON_REST_V1 export spells CROP as `STRETCH`,
  * which is not a scaleMode the Plugin API has any name for. FILL, FIT and TILE
  * are spelled the same on both sides and pass through (B11).
  *
@@ -467,7 +467,7 @@ const laysOutChildren = (raw: RawNode): boolean => {
  * keeps whatever x/y it last had, and both the parent's and the child's own
  * geometry drift on around it. Emitting that unqualified reads as live
  * geometry — a hidden legend parked at x=607 inside a 522-wide header says
- * "this container is broken" when nothing is (T7: a value the engine is not
+ * "this container is broken" when nothing is (principle 10: a value the engine is not
  * maintaining is not presented as live).
  *
  * Two hidden children keep theirs, because theirs are real: an ABSOLUTE child
@@ -521,7 +521,7 @@ const rawToFigmaPaint = (
     // Prefer gradientHandlePositions (JSON_REST_V1 path) over gradientTransform
     // (Plugin-API path). When REST exports a gradient it omits gradientTransform
     // and emits gradientHandlePositions instead — falling back to the identity
-    // matrix gives linear(0) regardless of the real direction (B1 / T2).
+    // matrix gives linear(0) regardless of the real direction (B1 / principle 5).
     //
     // A real JSON_REST_V1 export always sends all 3 handles (start/end/width
     // for LINEAR; center/major/minor for RADIAL, ANGULAR, DIAMOND), and the
@@ -680,7 +680,7 @@ const paintLeaf = (
  *
  * A paint the grammar cannot render yet (VIDEO / PATTERN / SHADER, or a
  * malformed export) still has to be dropped — but it is announced on
- * `warnings`, never dropped silently (T7). `field` names the array so the
+ * `warnings`, never dropped silently (principle 10). `field` names the array so the
  * warning says which one came back incomplete.
  */
 const paintArray = (
@@ -832,7 +832,7 @@ const perSideWeights = (
  * whether or not a stroke exists, so `weight > 0` alone is not evidence of a
  * stroke: it put `stroke(1){align=INSIDE}` on every strokeless FRAME,
  * RECTANGLE and TEXT ever read — 33 characters per node describing something
- * that is not there (a T4 cost and a T7 honesty problem).
+ * that is not there (a principle 7 cost and a principle 10 honesty problem).
  */
 const strokeGeom = (
   raw: RawNode,
@@ -875,14 +875,14 @@ const strokeGeom = (
   // JSON_REST_V1 omits them.
   //
   // Every key here is elided at its Figma default: align/CENTER, cap/NONE,
-  // join/MITER, miter/4. expression-formats.md:276 — "only emitted when
-  // non-default (T4)" — and its worked example of a read (:286) is
+  // join/MITER, miter/4. expression-formats.md — "only emitted when
+  // non-default (principle 7)" — and its worked example of a read (*Worked example*) is
   // `stroke(1, {align=INSIDE})`, carrying neither join nor miter. The
-  // all-keys example at :174 is the SYNTAX reference, not a depiction of what
+  // all-keys example in *Stroke geometry* is the SYNTAX reference, not a depiction of what
   // a read emits; reading it as the latter is what put default noise on every
   // stroked node.
   //
-  // Eliding a default is lossless for the round-trip (T2): the writer then
+  // Eliding a default is lossless for the round-trip (principle 5): the writer then
   // sends nothing for that key and Figma keeps the same default, so the node
   // is unchanged. Only a NON-default value has to survive, and it still does.
   const cap = pluginStrokeCap(str(raw.strokeCap))
@@ -956,7 +956,7 @@ const radiusAtom = (
       // emits boundVariables.rectangleCornerRadii ×4 and no scalar).
       // Deriving the scalar here is what keeps such a read from losing
       // BOTH its value and its binding. A 0 group falls through to the
-      // flat key, which is where a T4 default is already elided.
+      // flat key, which is where a principle 7 default is already elided.
       const corner = num(per[0])
       if (corner !== undefined && corner > 0) {
         return String(corner)
@@ -1212,7 +1212,7 @@ const layoutSpec = (
  *
  * `rowSpan`/`colSpan` are stated only past 1, and `align` only past AUTO: those
  * ARE their defaults, they are not spelled by omission at the runtime, and four
- * more keys on every cell of a forty-cell grid is the T4 cost this face does
+ * more keys on every cell of a forty-cell grid is the principle 7 cost this face does
  * not pay for nothing.
  */
 const cellSpec = (
@@ -1297,7 +1297,7 @@ const fontNameFromStyle = (
  * instead (figma-plugin/src/text-runs.ts), and that projection is CAPPED: a
  * text styled per character would otherwise put thousands of runs on one node.
  * `runsOmitted` carries what the cap dropped, and it becomes a warning here
- * rather than a silent short list (T7/T10).
+ * rather than a silent short list (principles 10 and 13).
  */
 const runSpecs = (
   raw: RawNode,
@@ -1421,7 +1421,7 @@ type RawComponentProp = {
  * ({ [name]: string }), everything else → `componentProperties`
  * ({ [name]: string|boolean }). This is the ONE canonical instance-property
  * projection shared by the READ twin (get_node / get_components / inspect) and
- * the WRITE echo (set_instance), so the round-trip is exact (T2). Returns only
+ * the WRITE echo (set_instance), so the round-trip is exact (principle 5). Returns only
  * the keys with content (an empty group is omitted).
  */
 export const splitComponentProperties = (
@@ -1481,7 +1481,7 @@ const componentMeta = (
   }
   // component (INSTANCE main-component ref): emit `{ id }` from the instance's
   // componentId and `{ key }` from componentKey when present, so a locally-
-  // created instance round-trips through get_node → create_node (T2). Only
+  // created instance round-trips through get_node → create_node (principle 5). Only
   // INSTANCE nodes carry a main-component reference.
   // M14: also emit `{ remote: true }` from componentRemote when the plugin's
   // isRoot enrichment populated it — signals a published-library main so the
@@ -1620,7 +1620,7 @@ const buildNode = (
     out.context = context
   }
 
-  // The plugin's per-node degrade (T7): this node refused to be read, and the
+  // The plugin's per-node degrade (principle 10): this node refused to be read, and the
   // enrichment named the failure instead of losing the whole export. Passed
   // straight through — a node that comes back thin has to SAY it is thin, or
   // the read is quietly wrong about the document.
@@ -1700,11 +1700,11 @@ const buildNode = (
   // layout obeys them, but no read channel carried them: a min could only be
   // proved by its geometric effect, so an agent auditing a file could not tell
   // "hugs at 240 because of a floor" from "content happens to be 240". A field
-  // the surface writes is a field the surface reads (T2).
+  // the surface writes is a field the surface reads (principle 5).
   //
   // NULL IS OMITTED, not emitted. Figma reports an absent clamp as `null`, and
   // `minHeight: null` is also how a write CLEARS one — but four null keys on
-  // every frame of a large read buy nothing (T4), and the absence already says
+  // every frame of a large read buy nothing (principle 7), and the absence already says
   // "no floor". So only a number lands here.
   for (const field of MIN_MAX_FIELDS) {
     const v = num(raw[field])
@@ -1778,7 +1778,7 @@ const buildNode = (
     // single entry — which is the shape Figma emits for an ordinary vector,
     // subpaths and all, and the shape this was verified against. With several
     // entries the basis is genuinely unsettled, so say so rather than emit an
-    // index that may point at the wrong point (T7).
+    // index that may point at the wrong point (principle 10).
     const sparseDetail = <T>(
       value: unknown,
     ): Record<number, T> | undefined => {

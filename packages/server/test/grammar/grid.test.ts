@@ -80,7 +80,7 @@ describe('grid: atomToGrid emits Figma-required fields', () => {
   })
 })
 
-// --- round-trip: atomToGrid(gridToAtom(g)) is an identity (T4) ---
+// --- round-trip: atomToGrid(gridToAtom(g)) is an identity (principle 7) ---
 describe('grid: atomToGrid(gridToAtom(g)) deep-equals g', () => {
   const cases: { name: string; g: FigmaLayoutGrid }[] = [
     {

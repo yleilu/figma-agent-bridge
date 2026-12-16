@@ -1,14 +1,14 @@
 // tools/design-system-authoring.ts — the M3-C design-system WRITE tools:
 //   create_variables · update_variables · delete_variables · create_styles · update_styles · delete_styles · apply_style
 //
-// One grammar, the WRITE face (T8): style and variable VALUES are atoms, and the
+// One grammar, the WRITE face (principle 11): style and variable VALUES are atoms, and the
 // SERVER converts each atom to a Figma object before forwarding to the plugin —
 // exactly like update_node/create_node (specToFigma). COLOR variable values and
 // paint-style values parse via atomToPaint; text via atomToFont; effect via
 // atomToEffect; grid via atomToGrid. The plugin only assigns the converted
 // objects (loadFontAsync for text styles is the one plugin-side step). Each
 // handler routes through formatMutationResult so a plugin-side {error} surfaces
-// as an error and a {…,warnings} degrade (T7) is success-with-warning, never a
+// as an error and a {…,warnings} degrade (principle 10) is success-with-warning, never a
 // throw and never a silent no-op.
 
 import { COMMANDS } from '@figma-agent-bridge/shared'
@@ -50,7 +50,7 @@ type CreateVariableSpec = {
  * (the grammar paint face — hexToRgba); FLOAT/STRING/BOOLEAN pass through as
  * literals. aliases / scopes / codeSyntax / hiddenFromPublishing pass through to
  * the plugin's per-variable apply path (parity with update_variables; each
- * feature-detected + T7-degraded). Returns
+ * feature-detected + degraded, principle 10). Returns
  * { collectionId, modes, variables:[{id,name}], warnings }.
  *
  * I63 — the tool used to call createVariableCollection unconditionally, so a
@@ -156,7 +156,7 @@ type UpdateVariableSpec = {
  * renameModes) plus per-variable edits. COLOR value edits are parsed
  * server-side; FLOAT/STRING/BOOLEAN pass through. The plugin feature-detects
  * each gated member (addMode/removeMode/renameMode/setValueForMode/scopes/
- * setVariableCodeSyntax/hiddenFromPublishing) and degrades with a warning (T7).
+ * setVariableCodeSyntax/hiddenFromPublishing) and degrades with a warning (principle 10).
  * Returns { collectionId, modes, warnings[] }.
  */
 export const handleUpdateVariables = async (
@@ -225,8 +225,8 @@ export const handleUpdateVariables = async (
 
 /**
  * Delete variables and/or collections by id. Collections are processed first
- * (removing a collection cascades its variables). Partial success (T5): one bad
- * id never sinks the rest. No value-convert touch (T8 — deletes carry no grammar).
+ * (removing a collection cascades its variables). Partial success (principle 8): one bad
+ * id never sinks the rest. No value-convert touch (principle 11 — deletes carry no grammar).
  * Returns { results:[{id, kind:'variable'|'collection'}], errors:[{id, error, code}] }.
  */
 export const handleDeleteVariables = async (
@@ -298,7 +298,7 @@ type CreateStyleSpec = {
 
 /**
  * Batch-create paint/text/effect/grid styles from grammar atom values with
- * PARTIAL SUCCESS (T5). The SERVER parses each entry's atom for its `type`
+ * PARTIAL SUCCESS (principle 8). The SERVER parses each entry's atom for its `type`
  * (paint→atomToPaint, text→atomToFont, effect→atomToEffect, grid→atomToGrid)
  * and forwards the converted array; the plugin loops, creating each style
  * (loadFontAsync first for text) and collecting a per-entry result/error so one
@@ -396,7 +396,7 @@ type UpdateStyleSpec = {
 
 /**
  * BATCH-edit existing styles' value / name / description with PARTIAL SUCCESS
- * (T2). Each entry is looked up by `id` OR by `name` + `type` (the plugin
+ * (principle 5). Each entry is looked up by `id` OR by `name` + `type` (the plugin
  * resolves). When a `value` is supplied the SERVER infers the category from the
  * atom syntax, parses it to a Figma object, and forwards both the converted
  * value and the inferred `valueType`; the plugin validates the inferred category
@@ -494,7 +494,7 @@ type DeleteStyleSpec = {
  * Delete styles by id OR by name+type (same addressing as update_styles).
  * Pure pass-through with index-tagging: each entry gets an `index` attached so
  * the plugin can reply in index-aligned partial-success shape. No value-convert
- * (T8 — deletes carry no grammar). Returns
+ * (principle 11 — deletes carry no grammar). Returns
  * { results:[{id,index}], errors:[{index,error,code}] }.
  */
 export const handleDeleteStyles = async (
@@ -550,7 +550,7 @@ export const handleDeleteStyles = async (
  * setter (fill→setFillStyleIdAsync, stroke→setStrokeStyleIdAsync,
  * text→setTextStyleIdAsync, effect→setEffectStyleIdAsync,
  * grid→setGridStyleIdAsync), feature-detects it, and degrades with a warning
- * when the setter is unavailable on the node (T7). Returns { id, warnings[] }.
+ * when the setter is unavailable on the node (principle 10). Returns { id, warnings[] }.
  */
 export const handleApplyStyle = async (
   {

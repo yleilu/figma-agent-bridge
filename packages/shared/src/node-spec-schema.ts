@@ -185,7 +185,7 @@ const nodeSpecBase = {
   /**
    * M13 — Per-collection explicit variable mode pins (READ-ONLY map).
    * Maps collectionId → modeId. Write via bind_variable's `mode` param.
-   * Omitted when absent/empty. NOT emitted by specToFigma (T8 — write is
+   * Omitted when absent/empty. NOT emitted by specToFigma (principle 11 — write is
    * one-collection-per-call via bind_variable, not a node-spec field).
    */
   explicitVariableModes: z.record(z.string()).optional(),
@@ -280,7 +280,7 @@ export const createNodeSpecSchema = z
 //
 // PASSTHROUGH, deliberately: zod's default STRIPS an unknown key, which turned
 // `update_node({patch:{x:10}})` into a success that changed nothing and warned
-// about nothing. Keeping the key lets the handler SEE it and say so (T7). It is
+// about nothing. Keeping the key lets the handler SEE it and say so (principle 10). It is
 // still never written — the converter emits only fields it knows.
 export const partialNodeSpecSchema = z
   .object({
@@ -326,7 +326,7 @@ export const updateNodePatchSchema =
 // (or vice versa) is exactly how `{strokes: 5}` used to reach the converter and
 // die as an opaque server-side TypeError instead of a clean param rejection.
 // Passthrough is inherited: an unknown key survives so the handler can REPORT
-// it (T7) rather than have zod strip it silently.
+// it (principle 10) rather than have zod strip it silently.
 export const slotSpecSchema = partialNodeSpecSchema.extend({
   name: z.string(),
   /**

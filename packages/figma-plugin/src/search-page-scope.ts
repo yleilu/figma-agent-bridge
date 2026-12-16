@@ -7,7 +7,7 @@
 //
 // The neighbouring reader already answers this question: `inspect({pageId?})`
 // omits the id to mean the CURRENT page (tool-surface.md). Two sibling reads
-// with two different meanings for "this page" is the T1 failure, so `search`
+// with two different meanings for "this page" is the principle 4 failure, so `search`
 // now answers it the same way — and SAYS SO, because a scope the caller did
 // not state is a choice the tool made, and a silent choice is the shape this
 // batch exists to remove.

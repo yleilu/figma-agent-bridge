@@ -26,7 +26,7 @@ describe('createFromSvgParamsSchema', () => {
     expect(result.success).toBe(true)
   })
 
-  it('requires fileKey (per-call file addressing — B3)', () => {
+  it('requires fileKey (per-call file addressing — principle 3)', () => {
     const result = createFromSvgParamsSchema.safeParse({
       parentId: '1:2',
       svg: '<svg xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="50"/></svg>',

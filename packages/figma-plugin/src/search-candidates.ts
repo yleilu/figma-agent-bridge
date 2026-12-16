@@ -401,7 +401,7 @@ export type RepairInput = {
     componentId: string,
   ) => Promise<ComponentRef | undefined>
   /**
-   * Cap on how many subtrees may be serialized PER SCAN ROOT (T10).
+   * Cap on how many subtrees may be serialized PER SCAN ROOT (principle 13).
    *
    * Per root, not per scan. A document scan starts once per top-level node of
    * every page, and a single shared cap is spent in scan order — so the pages
@@ -413,7 +413,7 @@ export type RepairInput = {
    * nothing. The four pages needed 33 / 12 / 17 / 13 repairs against a shared
    * cap of 50: the first two pages spent 45 of it.
    *
-   * The cap still bounds the work per subtree, which is what T10 is for. What
+   * The cap still bounds the work per subtree, which is what principle 13 is for. What
    * it no longer does is let one subtree's damage decide another's fidelity.
    */
   maxRepairs?: number

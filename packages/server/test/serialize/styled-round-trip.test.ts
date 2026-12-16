@@ -1,5 +1,5 @@
 // styled-round-trip.test.ts — every styled emission is writable verbatim, and
-// writing it back changes nothing (T2, B47).
+// writing it back changes nothing (principle 5, B47).
 //
 // The property, stated once and run over every styled slot: take a raw export
 // whose field is style-governed, read it, write the emitted atom straight back,

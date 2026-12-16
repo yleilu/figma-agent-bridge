@@ -1,5 +1,5 @@
 // paginate.ts — the one reusable limit+cursor helper for bounded list reads
-// (T10). Every list-returning read pages through this so the contract is owned
+// (principle 13). Every list-returning read pages through this so the contract is owned
 // in ONE place: a default `limit`, a `truncated` flag, and an opaque,
 // version-stamped continuation `cursor`.
 //
@@ -13,14 +13,14 @@
 import { createHash } from 'node:crypto'
 import { encodeCursor, decodeCursor } from './cursor'
 
-/** Default page size for every list read (T10). */
+/** Default page size for every list read (principle 13). */
 export const DEFAULT_LIMIT = 100
 
 /**
  * A rejected continuation cursor. Thrown by `paginateList` when a supplied
  * cursor is STALE (minted against a different id-set) or MALFORMED (garbage /
  * wrong shape). The caller catches it and surfaces the reason — the cursor is
- * opaque, so a wrong/old token must be reported (T7), never silently resumed.
+ * opaque, so a wrong/old token must be reported (principle 10), never silently resumed.
  */
 export class CursorError extends Error {
   readonly reason: 'STALE' | 'MALFORMED'
@@ -68,7 +68,7 @@ export const paginateList = <T extends { id?: string }>(
 ): Page<T> => {
   // Clamp to >=1 so a caller passing limit<=0 can't make a zero-width page
   // that reports truncated forever (no-progress loop). This helper is the one
-  // implementation behind every bounded list read (T10), so it self-defends.
+  // implementation behind every bounded list read (principle 13), so it self-defends.
   const lim = Math.max(1, Math.floor(limit))
   const treeVersion = versionOf(items)
 

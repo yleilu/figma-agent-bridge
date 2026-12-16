@@ -1,6 +1,6 @@
 // metadata.test.ts — handleGetReactions / handleGetPluginData / handleGetAnnotations.
 //
-// These reads are degrade-aware (T7): the plugin returns a {warnings:[...]}
+// These reads are degrade-aware (principle 10): the plugin returns a {warnings:[...]}
 // degrade rather than throwing when an API is unavailable / a node is missing,
 // and the server surfaces the warning, never throwing. Asserts on REAL output.
 
@@ -94,7 +94,7 @@ describe('handleGetReactions', () => {
     })
   })
 
-  // T10 — server-side pagination over the reactions list.
+  // Principle 13 — server-side pagination over the reactions list.
   const manyReactions = (n: number) => ({
     nodeId: '1:42',
     reactions: Array.from({ length: n }, (_, i) => ({
@@ -159,7 +159,7 @@ describe('handleGetReactions', () => {
     expect(text.toLowerCase()).toContain('re-run')
   })
 
-  // T7 honesty preserved: warnings still ride on the SUCCESS envelope even when
+  // Principle 10 honesty preserved: warnings still ride on the SUCCESS envelope even when
   // the read paginates.
   it('keeps warnings on success alongside the paginated page', async () => {
     const result = await handleGetReactions(
@@ -329,7 +329,7 @@ describe('handleGetAnnotations', () => {
     })
   })
 
-  // T10 — server-side pagination over the annotations list.
+  // Principle 13 — server-side pagination over the annotations list.
   const manyAnnotations = (n: number) => ({
     results: Array.from({ length: n }, (_, i) => ({
       id: `a:${i}`,
@@ -394,7 +394,7 @@ describe('handleGetAnnotations', () => {
     expect(text.toLowerCase()).toContain('re-run')
   })
 
-  // T7 honesty preserved: the editorType-gated degrade warning still rides on
+  // Principle 10 honesty preserved: the editorType-gated degrade warning still rides on
   // success when the read paginates.
   it('keeps warnings on success alongside the paginated page', async () => {
     const result = await handleGetAnnotations(
@@ -485,7 +485,7 @@ describe('handleSetPluginData', () => {
   })
 })
 
-// ─── set_reactions (T7; twin of get_reactions) ────────────────────────────────
+// ─── set_reactions (principle 10; twin of get_reactions) ────────────────────────────────
 
 describe('handleSetReactions', () => {
   it('forwards COMMANDS.SET_REACTIONS and emits {id,warnings}', async () => {
@@ -513,7 +513,7 @@ describe('handleSetReactions', () => {
     expect(out.warnings).toEqual([])
   })
 
-  it('T7 degrade: surfaces {warnings} as success, NEVER an error', async () => {
+  it('Principle 10 degrade: surfaces {warnings} as success, NEVER an error', async () => {
     const result = await handleSetReactions(
       { nodeId: '1:42', reactions: [] },
       stubClient({
@@ -560,7 +560,7 @@ describe('handleSetReactions', () => {
   })
 })
 
-// ─── set_annotations (T7 editorType-gated; twin of get_annotations) ───────────
+// ─── set_annotations (principle 10 editorType-gated; twin of get_annotations) ───────────
 
 describe('handleSetAnnotations', () => {
   it('forwards COMMANDS.SET_ANNOTATIONS and emits {id,warnings}', async () => {
@@ -585,7 +585,7 @@ describe('handleSetAnnotations', () => {
     expect(out.id).toBe('1:42')
   })
 
-  it('T7 degrade: surfaces {warnings} as success, NEVER an error', async () => {
+  it('Principle 10 degrade: surfaces {warnings} as success, NEVER an error', async () => {
     const result = await handleSetAnnotations(
       { nodeId: '1:42', annotations: [] },
       stubClient({

@@ -491,7 +491,7 @@ const handleStatusReplay = (
   send(ws, { type: 'agent-status-sync', records })
 }
 
-// version-handshake.md — route-only (B1): the relay forwards a server-detected
+// version-handshake.md — route-only (principle 1): the relay forwards a server-detected
 // skew to the channel's members and stores NOTHING (unlike agent-status, this
 // is never a roster row and is never TTL-swept). The server owns the compare.
 const handleVersionMismatch = (

@@ -1,4 +1,4 @@
-// Single source of truth for the B3 identity guard, imported by BOTH the real
+// Single source of truth for the principle 3 identity guard, imported by BOTH the real
 // plugin (code.ts) and the mock plugin so the refusal contract is byte-identical.
 export const isTargetMismatch = (
   localFileKey: string | null,
@@ -13,4 +13,4 @@ export const targetGuardError = (
   targetFileKey: string,
   ownFileKey: string,
 ): string =>
-  `Command addressed to file "${targetFileKey}" but this plugin is bound to file "${ownFileKey}"; refusing to execute (identity guard, principle B3).`
+  `Command addressed to file "${targetFileKey}" but this plugin is bound to file "${ownFileKey}"; refusing to execute (identity guard, principle 3).`

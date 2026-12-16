@@ -206,7 +206,7 @@ describe('handleReorderChildren', () => {
     expect(out.warnings).toEqual([])
   })
 
-  it('surfaces a set-mismatch warning (T7) on success, not an error', async () => {
+  it('surfaces a set-mismatch warning (principle 10) on success, not an error', async () => {
     const result = await handleReorderChildren(
       { parentId: '1:1', nodeIds: ['1:3', 'ghost'] },
       stubClient({

@@ -118,7 +118,7 @@ describe('handleConnect auto-discovery', () => {
     stopRelay(server)
   })
 
-  it('does NOT auto-join a sole channel — asks (B3)', async () => {
+  it('does NOT auto-join a sole channel — asks (principle 3)', async () => {
     const ws = await connectRaw()
 
     await joinAndRegister(ws, 'auto-ch')
@@ -577,7 +577,7 @@ describe('handleStatus', () => {
   })
 })
 
-// version-handshake.md:118 — "minor/major difference → the actionable error,
+// version-handshake.md, Acceptance criteria (Unit) — "minor/major difference → the actionable error,
 // surfaced on `connect` and `status`". status reported the two versions and
 // left the compare to the reader, which is not the same thing: the agent is
 // reading this entry precisely because something is already behaving oddly.

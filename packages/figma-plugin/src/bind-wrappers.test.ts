@@ -243,7 +243,7 @@ test('B66 — a var() whose token does not hold the stated colour says so, namin
   expect(warnings.length).toBe(1)
   expect(warnings[0]).toContain('var(brand/primary)')
   expect(warnings[0]).toContain('"Legacy"')
-  // The binding still lands — this is a warning, never a refusal (T7).
+  // The binding still lands — this is a warning, never a refusal (principle 10).
   expect(
     (node.fills[0] as { boundVariables?: unknown })
       .boundVariables,
@@ -650,7 +650,7 @@ test('reset() drops the cache so the next command sees the document as it is now
   expect(loads).toBe(2)
 })
 
-test('an unavailable lookup API throws — the caller degrades it to a warning (T7)', async () => {
+test('an unavailable lookup API throws — the caller degrades it to a warning (principle 10)', async () => {
   const lookups = createBindingLookups({})
   await expect(
     lookups.variableByName('surface/2'),
@@ -869,7 +869,7 @@ test('a stop binding does NOT need setBoundVariableForPaint', async () => {
   expect(stopOf(node, 0, 0).boundVariables).toBeDefined()
 })
 
-test('T7 — a runtime without createVariableAlias degrades to the literal and says so', async () => {
+test('Principle 10 — a runtime without createVariableAlias degrades to the literal and says so', async () => {
   const node = {
     type: 'FRAME',
     fills: [gradient([stop(0)])],
@@ -896,7 +896,7 @@ test('T7 — a runtime without createVariableAlias degrades to the literal and s
   expect(stopOf(node, 0, 0).color).toBeDefined()
 })
 
-test('T7 — a runtime that silently DROPS the stop binding is caught by the read-back', async () => {
+test('Principle 10 — a runtime that silently DROPS the stop binding is caught by the read-back', async () => {
   // The dangerous shape: the assignment is accepted, the field is not kept,
   // and nothing throws. Without the verify the reply would report a token the
   // file does not hold.

@@ -2,7 +2,7 @@
 //
 // A plain `z.object` STRIPS an unknown key before the handler ever sees it, so
 // a param the caller invented answers `ok` with an unchanged document and an
-// empty `warnings[]`. That is the silent-failure class T7 forbids:
+// empty `warnings[]`. That is the silent-failure class principle 10 forbids:
 // `update_component {remove:[…]}` returned ok and removed nothing, because the
 // param did not exist and nothing said so (M22). B52 hit the sharper version of
 // the same strip — a mis-nested `search` filter vanished and inverted the reply
@@ -26,7 +26,7 @@ import type { ZodRawShape } from 'zod'
  */
 export const TOOL_UNKNOWN_KEY =
   'This tool does not take the parameter(s) this issue names, so it rejects the call ' +
-  'rather than dropping them in silence (T7). Check the spelling against the tool schema, ' +
+  'rather than dropping them in silence (principle 10). Check the spelling against the tool schema, ' +
   'and check whether the field belongs inside a nested object — `update_node` takes node ' +
   'fields inside `patch`, `create_node` inside `spec`, and `search` its filters inside `match`.'
 

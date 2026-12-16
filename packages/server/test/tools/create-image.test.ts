@@ -1,7 +1,7 @@
 // create-image.test.ts — handleCreateImage.
 //
 // create_image is a mutation routed through formatMutationResult, but it is
-// also T7 degrade-aware: when the plugin cannot fetch/create the image it
+// also principle 10 degrade-aware: when the plugin cannot fetch/create the image it
 // replies with {warnings:[…]} (NO hash, NO error), so the handler reports
 // success-with-warnings, NEVER an error. The handler also validates the
 // url-XOR-bytes constraint before sending. Asserts on REAL handler output.
@@ -83,7 +83,7 @@ describe('handleCreateImage', () => {
     )
   })
 
-  it('T7 degrade: surfaces a {warnings} reply as success, NEVER an error', async () => {
+  it('Principle 10 degrade: surfaces a {warnings} reply as success, NEVER an error', async () => {
     const result = await handleCreateImage(
       { url: 'degrade:nope' },
       stubClient({
@@ -103,7 +103,7 @@ describe('handleCreateImage', () => {
     expect(result.content[0].text).not.toContain('Error:')
   })
 
-  it('T7 degrade (bytes path): surfaces a {warnings} reply as success, NEVER an error', async () => {
+  it('Principle 10 degrade (bytes path): surfaces a {warnings} reply as success, NEVER an error', async () => {
     const result = await handleCreateImage(
       { bytes: [] },
       stubClient({

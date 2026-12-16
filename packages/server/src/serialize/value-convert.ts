@@ -4,7 +4,7 @@
 //
 // These were extracted verbatim from tools/design-system-authoring.ts so that
 // BOTH the individual tool handlers AND the generic `batch` tool can convert an
-// op's params server-side with identical semantics (T8: one grammar, the write
+// op's params server-side with identical semantics (principle 11: one grammar, the write
 // face — the server parses atoms to Figma objects before the plugin assigns).
 // Each function is PURE and throws on a malformed atom; the caller catches and
 // reports the error (never a throw out of a handler).

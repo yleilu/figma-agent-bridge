@@ -176,7 +176,7 @@ describe('foldEntry — the folded projection', () => {
       ]),
     )
     // `opacity` raises no question — no foreign run overwrote it — so naming
-    // it would spend tokens to say nothing (T4).
+    // it would spend tokens to say nothing (principle 7).
     expect(out?.mine).toEqual(['x'])
   })
 

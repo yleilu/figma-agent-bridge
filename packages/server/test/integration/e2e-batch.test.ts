@@ -183,7 +183,7 @@ describe('M3 batch tool e2e (mock plugin over real relay)', () => {
     ).toEqual(['1:1', '1:2', '1:3'])
   })
 
-  it('a degrade op rides on success with its warnings (T7), not a failure', async () => {
+  it('a degrade op rides on success with its warnings (principle 10), not a failure', async () => {
     const result = await handleBatch(
       {
         ops: [

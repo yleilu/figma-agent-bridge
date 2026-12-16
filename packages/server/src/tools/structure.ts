@@ -4,7 +4,7 @@
 //   (info captured before removal). A node-not-found plugin {error} surfaces as
 //   an error. PAGE semantics (handled entirely in the plugin):
 //     • Deleting the last remaining page → {error:'Cannot delete the last
-//       remaining page: <id>'}  (Figma forbids a pageless document — T7 reject).
+//       remaining page: <id>'}  (Figma forbids a pageless document — principle 10 reject).
 //     • Deleting the current page → auto-switch to the adjacent sibling (rule:
 //       previous sibling, else next; pages[idx-1] ?? pages[idx+1]), THEN remove.
 //       Reply includes `currentPageId` so the new active page is machine-visible.
@@ -25,7 +25,7 @@
 //   parent).
 // reorder_children: COMMANDS.REORDER_CHILDREN with {parentId,nodeIds[]} →
 //   {parentId,order,warnings[]}. Plugin reorders via insertChild; the id-set is
-//   set-equality validated (warn on mismatch, T7 — never throw).
+//   set-equality validated (warn on mismatch, principle 10 — never throw).
 // boolean_op: COMMANDS.BOOLEAN_OP with {op,nodeIds[],parentId?} → {id,…}.
 //   Plugin figma.union/subtract/intersect/exclude → BooleanOperationNode.
 // flatten: COMMANDS.FLATTEN with {nodeIds[],parentId?} → {id,…}. Plugin

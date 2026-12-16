@@ -4,7 +4,7 @@
 // handlers built their reply as `${json}\n\nWarning: …`, which reads perfectly
 // well to a human and is invisible to anything parsing the reply — and the
 // reply is what an agent parses. `create_tree` was the worst place for it: it
-// builds whole screens, so every T7 degrade at any depth of a subtree comes
+// builds whole screens, so every principle 10 degrade at any depth of a subtree comes
 // home on that one envelope. B61's live gate found a stated size hugged away,
 // the plugin reporting it exactly as designed, and a JSON body that said
 // nothing at all.

@@ -1,4 +1,4 @@
-// round-trip.test.ts — the central test surface (T8).
+// round-trip.test.ts — the central test surface (principle 11).
 //
 // renderAtom(parseAtom(s)) === s for EVERY variant + {…} key in the
 // expression-formats.md atom-reference table. The table below IS that

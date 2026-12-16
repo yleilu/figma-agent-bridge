@@ -176,7 +176,7 @@ describe('handleListPages (rebuilt — Rule A)', () => {
     expect(result.content[0].text).toContain('Failed')
   })
 
-  // T10 — server-side pagination. list_pages keeps `docName` on the envelope
+  // Principle 13 — server-side pagination. list_pages keeps `docName` on the envelope
   // alongside the bounded page.
   const manyPages = (n: number) => ({
     docName: 'My Doc',

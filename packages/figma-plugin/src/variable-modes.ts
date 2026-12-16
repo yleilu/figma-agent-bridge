@@ -23,7 +23,7 @@ export type ModeLike = { modeId: string; name: string }
  * The mode id a reference names, or `undefined` when the collection has no
  * such mode.
  *
- * `undefined` is the caller's signal to warn and skip that value (T7) — a
+ * `undefined` is the caller's signal to warn and skip that value (principle 10) — a
  * value written to a guessed mode would be worse than a value not written.
  */
 export const modeIdFor = (

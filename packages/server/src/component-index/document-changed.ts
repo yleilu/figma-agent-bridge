@@ -13,7 +13,7 @@ type StaleMarker = {
 /**
  * Whether the frame was routable, and to which file. The change feed composes
  * this handler rather than re-deriving the answer (change-feed/attach.ts), so
- * the B3 drop rule has ONE owner: a push both consumers can see must not be
+ * the principle 3 drop rule has ONE owner: a push both consumers can see must not be
  * routable to one and dropped by the other.
  */
 export type PushRouting =
@@ -28,7 +28,7 @@ export const createDocumentChangedHandler =
   ): PushRouting => {
     const { fileKey } = meta
     // A push whose meta.fileKey is absent or empty is DROPPED, silently: it
-    // cannot be routed to a buffer, and inventing a route would violate B3.
+    // cannot be routed to a buffer, and inventing a route would violate principle 3.
     if (
       typeof fileKey !== 'string' ||
       fileKey.length === 0

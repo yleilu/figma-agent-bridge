@@ -492,7 +492,7 @@ export const useRelay = () => {
             seqRef.current = 0
 
             // Register with the file identity. fileKey lets the server
-            // address commands to exactly THIS file (B3).
+            // address commands to exactly THIS file (principle 3).
             ws.send(
               JSON.stringify({
                 type: 'register',
@@ -614,7 +614,7 @@ export const useRelay = () => {
 
             if (msg.command) {
               // The command's identity rides in meta (request-envelope.md):
-              // requestId correlates the reply, fileKey is the B3 target the
+              // requestId correlates the reply, fileKey is the principle 3 target the
               // sandbox guards against. Forward both into the internal
               // execute-command message (whose fields keep their names).
               const meta = msg.meta as Meta | undefined
