@@ -1451,7 +1451,7 @@ const tier3: Check[] = [
       // Read the frame's children back so boolean_op/flatten operate on two
       // REAL, DISTINCT leaf ids; otherwise childA===childB===rootId and the
       // union+flatten destroys the frame, then reparent fails ("Parent not
-      // found"). See docs/scratch/2026-07-09-verify-live-failures.md (T3).
+      // found"). This was a live T3.structure failure, a harness defect only.
       let childA = rootId ?? '1:1'
       let childB = rootId ?? '1:2'
       if (rootId !== undefined) {

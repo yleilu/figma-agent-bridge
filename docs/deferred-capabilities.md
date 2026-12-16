@@ -43,7 +43,7 @@ Surfaced 2026-06-27 during the comprehensive live tool sweep + per-issue spec re
 > per-point `cornerRadius` half shipped the same day (`a0c1909`). Its stated blocker was that it
 > needed a struct grammar. It does not need one.
 
-> **Audit 2026-07-29.** Shipped capabilities and already-fixed bug notes accumulated in this file among the live deferrals. Everything finished moved to [§ Shipped](#shipped--history) at the bottom. What remains above is genuinely deferred, and we checked it again against `dev` code. We routed two sections out entirely. They duplicated tracked QA-backlog items. See [§ Routed out](#routed-out-2026-07-29).
+> **Audit 2026-07-29.** Shipped capabilities and already-fixed bug notes accumulated in this file among the live deferrals. Everything finished moved to [§ Shipped](#shipped--history) at the bottom. What remains above is genuinely deferred, and we checked it again against `dev` code. We routed two sections out entirely. They duplicated skill items that have an id. See [§ Routed out](#routed-out-2026-07-29).
 
 ## Still deferred
 
@@ -108,7 +108,7 @@ All that remains open is region structure, which has no index basis and no desig
 
 We built the dev-ops workflow and merged it to dev. It holds the CI gate, the release pipeline and the npm-published Claude Code plugin package. See `docs/specs/dev-ops.md`. The parts a headless run checks are done and green. We treat the workflow as complete. The parts below need a real machine, a real app or a real release, and we defer them on purpose:
 
-> ⚠️ **Flagged, not asserted (audit 2026-07-29):** this section is partially overtaken by events. `377ebde` (2026-07-26, *"distribute the plugin from npm; retire the committed bundle"*) changed the distribution model. The live-install checklist below was written against that model. Whoever owns dev-ops should re-read it before the checklist is trusted. The 2026-07-29 audit did not check the install flow itself. That flow is outside the QA-backlog scope.
+> ⚠️ **Flagged, not asserted (audit 2026-07-29):** this section is partially overtaken by events. `377ebde` (2026-07-26, *"distribute the plugin from npm; retire the committed bundle"*) changed the distribution model. The live-install checklist below was written against that model. Whoever owns dev-ops should re-read it before the checklist is trusted. The 2026-07-29 audit did not check the install flow itself. That flow was outside the scope of the audit.
 
 - **Live installs (human, GUI/CLI):** the check covers that the user can install the Claude Code plugin on a box with Bun on PATH. It also covers that the user can run it there. The check also covers that the package installs inert, with no dependency-install step. Bun is a prerequisite of every route (`docs/specs/dev-ops.md` §3.1). So the check covers that a missing Bun reports the clear error the design promises, rather than failing silently. That error names the README check-install. The Windows path needs a live check too: Bun `.mcp.json` PATH resolution on a real Windows box. The Figma plugin manifest import needs one as well, from the path that `figma-setup` reports. The check also covers that an upgrade needs no re-import.
 - **Windows coverage for the Claude Code plugin's hooks:** the shipped hooks are bash scripts that use `jq` and `curl`. Neither a Windows-native equivalent nor a graceful degradation exists when a shell or `jq` is absent. The behaviour there is unaddressed, not just unchecked.
@@ -116,10 +116,10 @@ We built the dev-ops workflow and merged it to dev. It holds the CI gate, the re
 
 ## Routed out (2026-07-29)
 
-Two sections left this file because they duplicated items already tracked elsewhere. One source of truth per item: the QA backlog wins for anything with an id.
+Two sections left this file because they duplicated items already tracked elsewhere. One source of truth per item: this file does not keep an item that has an id.
 
-- **"Skill guidance (figma-design) — deferred improvements (surfaced 2026-07-16)"**: both bullets were verbatim duplicates of tracked skill items. *component-first extends to containers/shells* is **`S1`**. *don't pile masters at `[0,0]`* is **`S2`**. [`docs/scratch/qa/issues/3-skill.md`](scratch/qa/issues/3-skill.md) holds both, and it is the tracked home. That file carries the severity, the rule-text status and the A/B verification gate this file has no way to express. We removed them here, and nothing was lost.
-- **"Skill guidance (figma-design) — deferred improvements (surfaced 2026-07-29 — change-feed)"**: *a large foreign `pending_edits` count means RE-EVALUATE, not replay* is now **`S16`** in `3-skill.md`. Its measurement carried across intact. A drain of 41 entries costs about 1.1k tokens, against about 3k to re-read the same 40-child subtree. So the crossover sits near the default drain limit. Its concentration-not-count caveat carried across intact too. ⚠️ The tool-side half stayed behind, and this file records it for whoever continues it. The change is to return the drain's `remaining.frames` buckets on every drain rather than only on truncation. That change would make the skill rule mechanical instead of heuristic. It is worth doing only if the rule proves hard to follow in practice. It is not specced, and that is deliberate.
+- **"Skill guidance (figma-design) — deferred improvements (surfaced 2026-07-16)"**: both bullets were verbatim duplicates of skill items. *component-first extends to containers/shells* is **`S1`**. *don't pile masters at `[0,0]`* is **`S2`**. Each skill item has a severity, a rule-text status and an A/B verification gate, and this file cannot express them. We removed the bullets here, and nothing was lost.
+- **"Skill guidance (figma-design) — deferred improvements (surfaced 2026-07-29 — change-feed)"**: *a large foreign `pending_edits` count means RE-EVALUATE, not replay* is now the skill item **`S16`**. Its measurement carried across intact. A drain of 41 entries costs about 1.1k tokens, against about 3k to re-read the same 40-child subtree. So the crossover sits near the default drain limit. Its concentration-not-count caveat carried across intact too. ⚠️ The tool-side half stayed behind, and this file records it for whoever continues it. The change is to return the drain's `remaining.frames` buckets on every drain rather than only on truncation. That change would make the skill rule mechanical instead of heuristic. It is worth doing only if the rule proves hard to follow in practice. It is not specced, and that is deliberate.
 
 ---
 
@@ -181,5 +181,3 @@ These sat in the deferred tables long after the code was corrected. We re-checke
 - `docs/principles.md` (principles 4, 5 and 9: why these are obligations)
 - `docs/specs/tool-surface.md` · `docs/specs/expression-formats.md` (the spec these complete)
 - `docs/reference/api-coverage.md` (canonical Figma-API coverage checklist: reconcile statuses here)
-- `docs/scratch/qa/issues/README.md` (the QA backlog: the tracked home for anything with a B/M/I/S id)
-- `docs/scratch/plans/2026-06-27-bug-sweep-fixes.md` (the bug-fix pass these are deferred from)

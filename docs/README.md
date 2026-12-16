@@ -1,5 +1,5 @@
 ---
-title: "docs/ — what lives where, and where a new finding goes"
+title: "docs/ — what lives where"
 created: 2026-08-05T00:00:00+08:00
 tags:
   - figma-bridge
@@ -23,8 +23,8 @@ It never means "the spec is stale".
 |---|---|---|
 | 1 | **Principles** — unbreakable rules | `principles.md` |
 | 2 | **Specs** — agreed designs; the only truth for intended behaviour | `specs/` |
-| 3 | **Code + governed content** — code, READMEs, plans | repo, `scratch/plans/` |
-| 4 | **Independent docs** — notes with no governing spec | `reference/`, `scratch/` |
+| 3 | **Code + governed content** — code, READMEs, plans | repo |
+| 4 | **Independent docs** — notes with no governing spec | `reference/` |
 
 Two gates. A principle changes only with explicit human approval. A spec's intent or
 mandated mechanism changes the same way. Propose the change, wait, then write it. An agent may
@@ -63,38 +63,12 @@ Committed, blocked, and the blocker is named and checkable.
 It does not hold:
 
 - **Bugs.** Something behaves wrongly against its spec. Nothing blocks a bug. It is unfixed.
-  → `scratch/qa/issues/`
-- **Roadmap.** Work we intend, but nothing prevents it. → `scratch/qa/issues/2-improvement.md`
-- **Wishes and ideas.** Unowned, undecided. → `scratch/`
+- **Roadmap.** Work we intend, but nothing prevents it.
+- **Wishes and ideas.** Unowned, undecided.
 - **Settled decisions.** "we route boolean ops to their own tool" is an answer, not a to-do.
   → the relevant spec
-- **Internal quality work.** Refactors, test coverage. → `scratch/qa/issues/`
+- **Internal quality work.** Refactors, test coverage.
 
-When an item's blocker clears, the item stops being deferred. Build it, or move it to the
-backlog with the blocker struck. When it ships, move the row to `# Shipped — history` at the
-bottom. Do not remove the row. The record of what was fulfilled and where is worth more than a
-tidy list.
-
-## The working area — `scratch/`
-
-`docs/scratch/` is gitignored. Nothing there survives a fresh clone or a removed worktree.
-Anything that must outlive the session belongs in a tracked doc above.
-
-| Path | Job |
-|---|---|
-| `scratch/qa/issues/` | **the bug backlog** — the tracked home for anything with a `B`/`M`/`I`/`S` id. Its own README is the state doc |
-| `scratch/plans/` | implementation plans, one per piece of work |
-| `scratch/reviews/` | review and audit reports |
-
-## Routing a new finding
-
-Ask in this order. The first yes wins:
-
-1. **Does something behave against its spec?** → a bug → `scratch/qa/issues/`
-2. **Does a spec contradict a principle?** → fix the spec (gated if it touches intent)
-3. **Will we ship this, and is something specific blocking it?** → `deferred-capabilities.md`
-4. **Do we intend it, with nothing blocking?** → roadmap → `scratch/qa/issues/2-improvement.md`
-5. **Is it a fact about Figma that we checked?** → `reference/`
-6. **None of these?** → `scratch/`, and it may not be worth writing down
-
-A finding that is hard to route is usually two findings.
+When the blocker of an item clears, the item stops being deferred. It is now roadmap work. When
+it ships, move the row to `# Shipped — history` at the bottom. Do not remove the row. The record
+of what was fulfilled and where is worth more than a tidy list.

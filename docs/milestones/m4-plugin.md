@@ -28,11 +28,9 @@ relay, channels, or ports. Governed by [[figma-bridge/docs/principles|the princi
 1. **Plan A — Packaging & delivery.** Repo-as-marketplace with an **npm-sourced plugin entry**, a
    **dual-mode server bundle** (`--relay` self-spawns the shared relay) shipped inside the
    published plugin package, release CI, and a VM clean-room install test.
-   → `docs/scratch/plans/2026-07-08-plugin-packaging.md`
 2. **Plan B — Skills & agents.** The `figma-design`, `figma-feedback`, `figma-reviewer`, and
    `figma-connection` skills, plus the `figma-designer` and `figma-reviewer` agents (authored
    from claude-plugin.md §6, eval'd via `skill-creator`).
-   → `docs/scratch/plans/2026-07-08-plugin-skills-agents.md`
 3. **Bundled (already built):** The **feedback mechanism** (`record_feedback` tool, plugin Feedback UI, CloudFlare Worker —
    [[figma-bridge/docs/specs/feedback-system|feedback-system.md]]) is built; M4 **packages** it and
    bakes in the Worker URL. Plan B adds the plugin-layer *when-to-record* skill on top.

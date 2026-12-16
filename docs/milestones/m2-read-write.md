@@ -55,6 +55,3 @@ The agent can **read any design in the new grammar + read-model and make simple 
 
 - Grammar: [[figma-bridge/docs/specs/expression-formats]]
 - Inputs (not specs): requirements: [[figma-bridge/docs/reference/figma-task-checklist]] · ceiling: [[figma-bridge/docs/reference/figma-plugin-api]] · practice (principle 12): [[figma-bridge/docs/reference/figma-professional-practice]].
-- Working docs (untracked — `docs/scratch/` is gitignored):
-  - Design: `docs/scratch/tool-surface-design.md` (the 47-tool surface + Resolved decisions).
-  - Build plan (P0 + slice detailed): `docs/scratch/plans/2026-06-25-tool-surface-clean-build-plan.md`.

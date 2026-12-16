@@ -9,7 +9,6 @@ tags:
   - activation
 type: doc
 related:
-  - "[[figma-bridge/docs/scratch/handovers/2026-07-08-component-library-multifile-handover]]"
   - "[[figma-bridge/docs/specs/overview]]"
   - "[[figma-bridge/docs/principles]]"
 ---
@@ -112,9 +111,10 @@ still keep a **fallback identity** (fileName) for any context where `fileKey` is
 - **Never-saved "Untitled" file (no URL yet):** `fileKey` is likely `undefined` even with
   the flag. This is untested. Only a saved Community file was open. Check this with an
   unsaved file.
-- **Two concurrent files / two windows:** the handover already proves the cross-file
-  broadcast collision (§2d). We did not re-test per-file activation across two windows
-  here.
+- **Two concurrent files / two windows:** an earlier live probe proves the cross-file
+  broadcast collision. Two files were open in separate Figma windows, and each ran the
+  plugin. Both plugins joined one shared channel, and one broadcast reached both files. We
+  did not re-test per-file activation across two windows here.
 - **First-run consent for `enablePrivatePluginApi`:** we observed none on the relaunch.
   Check the behaviour on a truly first install.
 - **`requestAnimationFrame` / `setTimeout` throttling** as an "is-this-iframe-backgrounded"
@@ -137,7 +137,7 @@ high-confidence and unanimous across primary sources:
   cannot indicate which window is frontmost.
 - Presence signals are per-file: `activeUsers` / `currentUser` / `ActiveUser` expose no
   `isActive`/`frontmost` flag. A grep of the master typings returns zero hits.
-- **Official stance:** *"Users can only run one plugin and one action at a time"* and *"it's not possible to build plugins that run in the background"*. This is in tension with the handover's finding (§2d, separate windows). The handover empirically proves two concurrent Figma plugins. The two facts reconcile: each window runs its own instance. The phrase "one at a time" is per-invocation. Figma does not document background instances as suspended. Community evidence reports that they still run. But this is unofficial. So do not rely on a "heartbeat = active" proxy.
+- **Official stance:** *"Users can only run one plugin and one action at a time"* and *"it's not possible to build plugins that run in the background"*. This is in tension with the same earlier live probe: two files in separate windows each ran the plugin at the same time. So two concurrent Figma plugins are possible. The two facts reconcile: each window runs its own instance. The phrase "one at a time" is per-invocation. Figma does not document background instances as suspended. Community evidence reports that they still run. But this is unofficial. So do not rely on a "heartbeat = active" proxy.
 - The least-bad in-API heuristic is weak: `ActiveUser.position` (cursor) is non-null
   only while the mouse is on that file's canvas. It is `null` over panels or over the
   Figma plugin's UI iframe. It is also document-scoped, and we can't compare it across

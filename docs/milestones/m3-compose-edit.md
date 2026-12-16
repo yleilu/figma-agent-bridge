@@ -48,4 +48,3 @@ components — the full 47-tool surface complete.
 ## Specs
 
 - None named.
-- Working doc (untracked): build plan (later phases sketched): `docs/scratch/plans/2026-06-25-tool-surface-clean-build-plan.md`.

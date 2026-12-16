@@ -34,4 +34,3 @@ Get the three-layer architecture (MCP server ↔ relay ↔ Figma plugin) running
 ## Specs
 
 - None named.
-- Plan (not a spec): `docs/scratch/plans/2026-03-17-m1-foundation.md`

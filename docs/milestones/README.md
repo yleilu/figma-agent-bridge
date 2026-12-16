@@ -46,6 +46,6 @@ related:
 Built on the superseded spec; **rebuilt** by M2/M3 above (their shipped tools are the "old
 surface" the clean start replaces). Kept for history, not active:
 
-- **Read & Parse** (old M2) — `docs/scratch/plans/2026-03-19-m2-read-parse.md`
-- **Build & Create** (old M3) — `docs/scratch/plans/2026-03-22-m3-build-create.md` · `docs/scratch/plans/2026-03-22-m3-post-review-fixes.md`
-- **Tool-Surface Harvest** (old M4, 45 tools) — [[figma-bridge/docs/specs/tool-surface]] · `docs/scratch/plans/2026-06-22-tool-surface-harvest-brief.md`
+- **Read & Parse** (old M2)
+- **Build & Create** (old M3)
+- **Tool-Surface Harvest** (old M4, 45 tools) — [[figma-bridge/docs/specs/tool-surface]]
